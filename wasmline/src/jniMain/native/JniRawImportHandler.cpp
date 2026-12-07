@@ -99,8 +99,18 @@ char* JniRawImportHandler::invoke(const char* sessionKey, const char* module, si
         detach();
         return nullptr;
     }
-    if (argumentsLen > 0) env->SetByteArrayRegion(jArguments, 0, static_cast<jsize>(argumentsLen),
-                                                   static_cast<const jbyte*>(arguments));
+    if (argumentsLen > 0) {
+        env->SetByteArrayRegion(jArguments, 0, static_cast<jsize>(argumentsLen),
+                                static_cast<const jbyte*>(arguments));
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            env->DeleteLocalRef(jModule);
+            env->DeleteLocalRef(jName);
+            env->DeleteLocalRef(jArguments);
+            detach();
+            return nullptr;
+        }
+    }
     jobject result = env->CallObjectMethod(dispatcher_, method_, jModule, jName, jArguments);
     env->DeleteLocalRef(jModule);
     env->DeleteLocalRef(jName);

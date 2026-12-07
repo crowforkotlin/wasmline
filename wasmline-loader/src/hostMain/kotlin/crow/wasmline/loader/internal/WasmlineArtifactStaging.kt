@@ -4,6 +4,8 @@ import crow.wasmline.WasmlineLog
 import crow.wasmline.loader.network.WasmlineNetworkClient
 import crow.wasmline.loader.network.WasmlineNetworkSink
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import okio.Buffer
 import okio.ByteString
 import okio.FileSystem
@@ -213,7 +215,28 @@ internal object WasmlineArtifactStaging {
         ArtifactFileResolution.WriteFailure(error)
     }
 
+    /** Deletes a transient staging directory that never published a registered artifact. */
+    fun discardTransientDirectory(fileSystem: FileSystem, directory: Path) {
+        runCatching { fileSystem.deleteRecursively(directory, mustExist = false) }
+            .onFailure { error ->
+                WasmlineLog.logger?.warn("$P Transient directory could not be removed: ${error.message}")
+            }
+    }
+
+    /**
+     * Registers a published transient artifact and its directory.
+     *
+     * Registration runs without cancellation so a cancelled load cannot leave the
+     * verified artifact behind after its directory has been handed over.
+     */
+    suspend fun registerTransient(path: String, directory: Path) {
+        withContext(NonCancellable) {
+            WasmlineTransientArtifacts.register(path, directory.toString())
+        }
+    }
+
     private const val COPY_BUFFER_SIZE: Long = 64L * 1024L
+    private const val P: String = "[WasmlineArtifactStaging]"
 
     private fun temporaryPath(target: Path): Path {
         val parent = target.parent

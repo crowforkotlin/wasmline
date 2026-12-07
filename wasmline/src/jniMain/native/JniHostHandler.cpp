@@ -69,9 +69,15 @@ std::string JniHostHandler::onOutboundInvoke(const std::string_view action, cons
     const jint envStatus = jvm->GetEnv((void **) &env, JNI_VERSION_1_6);
     if (envStatus == JNI_EDETACHED) {
 #ifdef __ANDROID__
-        if (jvm->AttachCurrentThread(&env, nullptr) != JNI_OK) return "";
+        if (jvm->AttachCurrentThread(&env, nullptr) != JNI_OK)
+            return wasmline::WasmlineResponseCodec::failure(
+                wasmline::WasmlineErrorCode::HANDLER_FAILED,
+                "Wasmline could not attach the JNI outbound handler thread.");
 #else
-        if (jvm->AttachCurrentThread((void**)&env, nullptr) != JNI_OK) return "";
+        if (jvm->AttachCurrentThread((void**)&env, nullptr) != JNI_OK)
+            return wasmline::WasmlineResponseCodec::failure(
+                wasmline::WasmlineErrorCode::HANDLER_FAILED,
+                "Wasmline could not attach the JNI outbound handler thread.");
 #endif
         attached = true;
     } else if (envStatus != JNI_OK || !env) {
@@ -106,6 +112,15 @@ std::string JniHostHandler::onOutboundInvoke(const std::string_view action, cons
     }
     if (payload.size() > 0) {
         env->SetByteArrayRegion(jPayload, 0, (jsize)payload.size(), (const jbyte *) payload.data());
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            env->DeleteLocalRef(jAction);
+            env->DeleteLocalRef(jPayload);
+            detach();
+            return wasmline::WasmlineResponseCodec::failure(
+                wasmline::WasmlineErrorCode::TRANSPORT_FAILURE,
+                "Wasmline could not copy the JNI outbound payload.");
+        }
     }
 
     jobject jResult = env->CallObjectMethod(javaDispatcherRef, dispatchMethodId, jAction, jPayload);

@@ -66,18 +66,16 @@ static jbyteArray loadPrecompiledModuleWithFormatCommon(JNIEnv *env,
                                                         bool unsafe) {
   if (!env || !keyStr || !pathStr)
     return transportFailure(env, "JNI Core Wasm load received a null input.");
-  const char *key = env->GetStringUTFChars(keyStr, nullptr);
+  const JniUtf8String keyUtf8(env, keyStr);
+  const char *key = keyUtf8.cString();
   const JniUtf8String pathUtf8(env, pathStr);
   const char *path = pathUtf8.cString();
   if (!key || !path) {
-    if (key)
-      env->ReleaseStringUTFChars(keyStr, key);
     return transportFailure(env, "JNI Core Wasm load could not read its input.");
   }
   size_t outLen = 0;
   char *response = wasmline_load_module_with_format(
       key, path, static_cast<int32_t>(formatCode), unsafe, &outLen);
-  env->ReleaseStringUTFChars(keyStr, key);
   if (!response)
     return transportFailure(env, "JNI Core Wasm load returned no response.");
   jbyteArray result = newByteArray(env, response, outLen);
@@ -92,18 +90,16 @@ static jbyteArray loadPrecompiledComponentWithFormatCommon(JNIEnv *env,
                                                            bool unsafe) {
   if (!env || !keyStr || !pathStr)
     return transportFailure(env, "JNI Component load received a null input.");
-  const char *key = env->GetStringUTFChars(keyStr, nullptr);
+  const JniUtf8String keyUtf8(env, keyStr);
+  const char *key = keyUtf8.cString();
   const JniUtf8String pathUtf8(env, pathStr);
   const char *path = pathUtf8.cString();
   if (!key || !path) {
-    if (key)
-      env->ReleaseStringUTFChars(keyStr, key);
     return transportFailure(env, "JNI Component load could not read its input.");
   }
   size_t outLen = 0;
   char *response = wasmline_load_component_with_format(
       key, path, static_cast<int32_t>(formatCode), unsafe, &outLen);
-  env->ReleaseStringUTFChars(keyStr, key);
   if (!response)
     return transportFailure(env, "JNI Component load returned no response.");
   jbyteArray result = newByteArray(env, response, outLen);
@@ -232,11 +228,11 @@ Java_crow_wasmline_JniWasmlineBindings_nativeReleaseModule(JNIEnv *env,
                                                            jstring keyStr) {
   if (!env || !keyStr)
     return;
-  const char *key = env->GetStringUTFChars(keyStr, nullptr);
+  const JniUtf8String keyUtf8(env, keyStr);
+  const char *key = keyUtf8.cString();
   if (!key)
     return;
   wasmline::Api::releaseModule(key);
-  env->ReleaseStringUTFChars(keyStr, key);
 }
 
 JNIEXPORT jbyteArray JNICALL
@@ -285,7 +281,8 @@ static jbyteArray invokeTypedCommon(JNIEnv *env, jstring keyStr,
       wasmline::WasmlineErrorCode::TRANSPORT_FAILURE,
       "Typed invocation could not be executed.");
 
-  const char *key = keyStr ? env->GetStringUTFChars(keyStr, nullptr) : nullptr;
+  const JniUtf8String keyUtf8(env, keyStr);
+  const char *key = keyUtf8.cString();
   const JniUtf8String exportUtf8(env, exportStr);
   const char *exportName = exportUtf8.data();
   jsize inputLen = 0;
@@ -352,8 +349,6 @@ static jbyteArray invokeTypedCommon(JNIEnv *env, jstring keyStr,
       wasmline::TypedInvocationCodec::encodeResult(result, kind);
   if (input)
     env->ReleaseByteArrayElements(inputBytes, input, JNI_ABORT);
-  if (key)
-    env->ReleaseStringUTFChars(keyStr, key);
 
   return newByteArray(env, output);
 }
@@ -373,12 +368,12 @@ Java_crow_wasmline_JniWasmlineBindings_nativeCoreModuleExports(JNIEnv *env,
                                                                jstring keyStr) {
   if (!env || !keyStr)
     return nullptr;
-  const char *key = env->GetStringUTFChars(keyStr, nullptr);
+  const JniUtf8String keyUtf8(env, keyStr);
+  const char *key = keyUtf8.cString();
   if (!key)
     return nullptr;
   size_t length = 0;
   char *bytes = wasmline_core_module_exports(key, &length);
-  env->ReleaseStringUTFChars(keyStr, key);
   if (!bytes)
     return nullptr;
   jbyteArray result = newByteArray(env, bytes, length);
@@ -394,8 +389,10 @@ Java_crow_wasmline_JniWasmlineBindings_nativeCoreCreateSession(
       !dispatcher) {
     return transportFailure(env, "JNI Core session received a null input.");
   }
-  const char *artifactKey = env->GetStringUTFChars(artifactKeyStr, nullptr);
-  const char *sessionKey = env->GetStringUTFChars(sessionKeyStr, nullptr);
+  const JniUtf8String artifactKeyUtf8(env, artifactKeyStr);
+  const char *artifactKey = artifactKeyUtf8.cString();
+  const JniUtf8String sessionKeyUtf8(env, sessionKeyStr);
+  const char *sessionKey = sessionKeyUtf8.cString();
   const JniUtf8String memoryExportUtf8(env, memoryExportNameStr);
   const char *memoryExportName = memoryExportUtf8.cString();
   jsize importsLength = env->GetArrayLength(importsBytes);
@@ -406,10 +403,6 @@ Java_crow_wasmline_JniWasmlineBindings_nativeCoreCreateSession(
       (memoryExportNameStr && !memoryExportName)) {
     if (imports)
       env->ReleaseByteArrayElements(importsBytes, imports, JNI_ABORT);
-    if (sessionKey)
-      env->ReleaseStringUTFChars(sessionKeyStr, sessionKey);
-    if (artifactKey)
-      env->ReleaseStringUTFChars(artifactKeyStr, artifactKey);
     return transportFailure(env, "JNI Core session input could not be read.");
   }
   auto handler = std::make_unique<JniRawImportHandler>(env, dispatcher);
@@ -442,8 +435,6 @@ Java_crow_wasmline_JniWasmlineBindings_nativeCoreCreateSession(
   }
   if (imports)
     env->ReleaseByteArrayElements(importsBytes, imports, JNI_ABORT);
-  env->ReleaseStringUTFChars(sessionKeyStr, sessionKey);
-  env->ReleaseStringUTFChars(artifactKeyStr, artifactKey);
   return newByteArray(env, response);
 }
 
@@ -455,7 +446,8 @@ Java_crow_wasmline_JniWasmlineBindings_nativeCoreInvoke(JNIEnv *env,
                                                         jbyteArray inputBytes) {
   if (!env || !sessionKeyStr || !exportStr || !inputBytes)
     return nullptr;
-  const char *sessionKey = env->GetStringUTFChars(sessionKeyStr, nullptr);
+  const JniUtf8String sessionKeyUtf8(env, sessionKeyStr);
+  const char *sessionKey = sessionKeyUtf8.cString();
   const JniUtf8String exportUtf8(env, exportStr);
   const char *exportName = exportUtf8.data();
   const jsize length = env->GetArrayLength(inputBytes);
@@ -464,8 +456,6 @@ Java_crow_wasmline_JniWasmlineBindings_nativeCoreInvoke(JNIEnv *env,
   if (!sessionKey || !exportName || (length > 0 && !input)) {
     if (input)
       env->ReleaseByteArrayElements(inputBytes, input, JNI_ABORT);
-    if (sessionKey)
-      env->ReleaseStringUTFChars(sessionKeyStr, sessionKey);
     return nullptr;
   }
   size_t outLength = 0;
@@ -474,7 +464,6 @@ Java_crow_wasmline_JniWasmlineBindings_nativeCoreInvoke(JNIEnv *env,
                                       static_cast<size_t>(length), &outLength);
   if (input)
     env->ReleaseByteArrayElements(inputBytes, input, JNI_ABORT);
-  env->ReleaseStringUTFChars(sessionKeyStr, sessionKey);
   if (!output)
     return nullptr;
   jbyteArray result = newByteArray(env, output, outLength);
@@ -487,11 +476,11 @@ Java_crow_wasmline_JniWasmlineBindings_nativeCoreReleaseSession(
     JNIEnv *env, jclass thiz, jstring sessionKeyStr) {
   if (!env || !sessionKeyStr)
     return;
-  const char *sessionKey = env->GetStringUTFChars(sessionKeyStr, nullptr);
+  const JniUtf8String sessionKeyUtf8(env, sessionKeyStr);
+  const char *sessionKey = sessionKeyUtf8.cString();
   if (!sessionKey)
     return;
   wasmline_core_release_session(sessionKey);
-  env->ReleaseStringUTFChars(sessionKeyStr, sessionKey);
 }
 
 static jbyteArray coreMemoryScalarCarrier(JNIEnv *env, jstring sessionKeyStr,
@@ -504,7 +493,8 @@ static jbyteArray coreMemoryScalarCarrier(JNIEnv *env, jstring sessionKeyStr,
         env, wasmline::WasmlineErrorCode::MEMORY_OUT_OF_BOUNDS,
         "JNI raw memory scalar operation received an invalid input.");
   }
-  const char *sessionKey = env->GetStringUTFChars(sessionKeyStr, nullptr);
+  const JniUtf8String sessionKeyUtf8(env, sessionKeyStr);
+  const char *sessionKey = sessionKeyUtf8.cString();
   if (!sessionKey) {
     return rawFailure(env, wasmline::WasmlineErrorCode::TRANSPORT_FAILURE,
                       "JNI raw memory session key could not be read.");
@@ -515,7 +505,6 @@ static jbyteArray coreMemoryScalarCarrier(JNIEnv *env, jstring sessionKeyStr,
                                        &outLength)
            : wasmline_core_memory_size(sessionKey, pages == JNI_TRUE,
                                        &outLength);
-  env->ReleaseStringUTFChars(sessionKeyStr, sessionKey);
   if (!output) {
     return rawFailure(env, wasmline::WasmlineErrorCode::TRANSPORT_FAILURE,
                       "JNI raw memory scalar operation returned no response.");
@@ -542,7 +531,8 @@ static jbyteArray coreMemoryTransfer(JNIEnv *env, jstring sessionKeyStr,
                       "JNI raw memory transfer range is invalid.");
   }
 
-  const char *sessionKey = env->GetStringUTFChars(sessionKeyStr, nullptr);
+  const JniUtf8String sessionKeyUtf8(env, sessionKeyStr);
+  const char *sessionKey = sessionKeyUtf8.cString();
   if (!sessionKey) {
     return rawFailure(env, wasmline::WasmlineErrorCode::TRANSPORT_FAILURE,
                       "JNI raw memory session key could not be read.");
@@ -550,7 +540,6 @@ static jbyteArray coreMemoryTransfer(JNIEnv *env, jstring sessionKeyStr,
   jbyte *data =
       length > 0 ? env->GetByteArrayElements(buffer, nullptr) : nullptr;
   if (length > 0 && !data) {
-    env->ReleaseStringUTFChars(sessionKeyStr, sessionKey);
     return rawFailure(env, wasmline::WasmlineErrorCode::TRANSPORT_FAILURE,
                       "JNI raw memory buffer could not be accessed.");
   }
@@ -568,7 +557,6 @@ static jbyteArray coreMemoryTransfer(JNIEnv *env, jstring sessionKeyStr,
   if (data)
     env->ReleaseByteArrayElements(buffer, data,
                                   read && success ? 0 : JNI_ABORT);
-  env->ReleaseStringUTFChars(sessionKeyStr, sessionKey);
 
   if (success) {
     if (failure)
@@ -636,22 +624,17 @@ Java_crow_wasmline_JniWasmlineBindings_nativeInstantiateComponent(
     jobject jDispatcher) {
   if (!env || !artifactKeyStr || !instanceKeyStr || !jDispatcher)
     return JNI_FALSE;
-  const char *artifactKey = env->GetStringUTFChars(artifactKeyStr, nullptr);
-  const char *instanceKey = env->GetStringUTFChars(instanceKeyStr, nullptr);
-  if (!artifactKey || !instanceKey) {
-    if (instanceKey)
-      env->ReleaseStringUTFChars(instanceKeyStr, instanceKey);
-    if (artifactKey)
-      env->ReleaseStringUTFChars(artifactKeyStr, artifactKey);
+  const JniUtf8String artifactKeyUtf8(env, artifactKeyStr);
+  const char *artifactKey = artifactKeyUtf8.cString();
+  const JniUtf8String instanceKeyUtf8(env, instanceKeyStr);
+  const char *instanceKey = instanceKeyUtf8.cString();
+  if (!artifactKey || !instanceKey)
     return JNI_FALSE;
-  }
 
   auto handler = std::make_unique<JniComponentHostHandler>(env, jDispatcher);
   const bool instantiated =
       handler->isValid() && wasmline::Api::instantiateComponent(
                                 artifactKey, instanceKey, std::move(handler));
-  env->ReleaseStringUTFChars(instanceKeyStr, instanceKey);
-  env->ReleaseStringUTFChars(artifactKeyStr, artifactKey);
   return instantiated ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -660,11 +643,11 @@ Java_crow_wasmline_JniWasmlineBindings_nativeReleaseComponentInstance(
     JNIEnv *env, jclass thiz, jstring instanceKeyStr) {
   if (!env || !instanceKeyStr)
     return;
-  const char *instanceKey = env->GetStringUTFChars(instanceKeyStr, nullptr);
+  const JniUtf8String instanceKeyUtf8(env, instanceKeyStr);
+  const char *instanceKey = instanceKeyUtf8.cString();
   if (!instanceKey)
     return;
   wasmline::Api::releaseComponentInstance(instanceKey);
-  env->ReleaseStringUTFChars(instanceKeyStr, instanceKey);
 }
 
 JNIEXPORT jbyteArray JNICALL
@@ -680,13 +663,13 @@ Java_crow_wasmline_JniWasmlineBindings_nativeDropComponentResource(
   };
   if (!env || !instanceKeyStr || !resourceBytes)
     return invalid("Component resource drop received a null input.");
-  const char *instanceKey = env->GetStringUTFChars(instanceKeyStr, nullptr);
+  const JniUtf8String instanceKeyUtf8(env, instanceKeyStr);
+  const char *instanceKey = instanceKeyUtf8.cString();
   if (!instanceKey)
     return invalid("Component resource drop could not read its instance key.");
   const jsize length = env->GetArrayLength(resourceBytes);
   jbyte *bytes = env->GetByteArrayElements(resourceBytes, nullptr);
   if (length > 0 && !bytes) {
-    env->ReleaseStringUTFChars(instanceKeyStr, instanceKey);
     return invalid("Component resource drop could not read its carrier.");
   }
   const auto *input = reinterpret_cast<const uint8_t *>(bytes);
@@ -711,7 +694,6 @@ Java_crow_wasmline_JniWasmlineBindings_nativeDropComponentResource(
   }
   if (bytes)
     env->ReleaseByteArrayElements(resourceBytes, bytes, JNI_ABORT);
-  env->ReleaseStringUTFChars(instanceKeyStr, instanceKey);
   return carrier;
 }
 
@@ -722,25 +704,18 @@ Java_crow_wasmline_JniWasmlineBindings_nativeCreateComponentHostResource(
   if (!env || !instanceKeyStr || !interfaceIdStr || !resourceNameStr ||
       representation == 0)
     return nullptr;
-  const char *instanceKey = env->GetStringUTFChars(instanceKeyStr, nullptr);
-  const char *interfaceId = env->GetStringUTFChars(interfaceIdStr, nullptr);
-  const char *resourceName = env->GetStringUTFChars(resourceNameStr, nullptr);
-  if (!instanceKey || !interfaceId || !resourceName) {
-    if (resourceName)
-      env->ReleaseStringUTFChars(resourceNameStr, resourceName);
-    if (interfaceId)
-      env->ReleaseStringUTFChars(interfaceIdStr, interfaceId);
-    if (instanceKey)
-      env->ReleaseStringUTFChars(instanceKeyStr, instanceKey);
+  const JniUtf8String instanceKeyUtf8(env, instanceKeyStr);
+  const char *instanceKey = instanceKeyUtf8.cString();
+  const JniUtf8String interfaceIdUtf8(env, interfaceIdStr);
+  const char *interfaceId = interfaceIdUtf8.cString();
+  const JniUtf8String resourceNameUtf8(env, resourceNameStr);
+  const char *resourceName = resourceNameUtf8.cString();
+  if (!instanceKey || !interfaceId || !resourceName)
     return nullptr;
-  }
   wasmline::ComponentResourceReference reference;
   const bool created = wasmline::Api::createComponentHostResource(
       instanceKey, interfaceId, resourceName,
       static_cast<uint32_t>(representation), &reference);
-  env->ReleaseStringUTFChars(resourceNameStr, resourceName);
-  env->ReleaseStringUTFChars(interfaceIdStr, interfaceId);
-  env->ReleaseStringUTFChars(instanceKeyStr, instanceKey);
   if (!created)
     return nullptr;
   return newByteArray(
@@ -754,24 +729,16 @@ Java_crow_wasmline_JniWasmlineBindings_nativeSetOutboundHandler(
     jobject jDispatcher) {
   if (!keyStr || !codecStr || !jDispatcher)
     return;
-  const char *key = env->GetStringUTFChars(keyStr, nullptr);
-  const char *codec = env->GetStringUTFChars(codecStr, nullptr);
-  if (!key || !codec) {
-    if (codec)
-      env->ReleaseStringUTFChars(codecStr, codec);
-    if (key)
-      env->ReleaseStringUTFChars(keyStr, key);
+  const JniUtf8String keyUtf8(env, keyStr);
+  const char *key = keyUtf8.cString();
+  const JniUtf8String codecUtf8(env, codecStr);
+  const char *codec = codecUtf8.cString();
+  if (!key || !codec)
     return;
-  }
   auto handler = std::make_unique<JniHostHandler>(env, jDispatcher);
-  if (!handler->isValid()) {
-    env->ReleaseStringUTFChars(codecStr, codec);
-    env->ReleaseStringUTFChars(keyStr, key);
+  if (!handler->isValid())
     return;
-  }
   wasmline::Api::setOutboundHandler(key, codec, std::move(handler));
-  env->ReleaseStringUTFChars(codecStr, codec);
-  env->ReleaseStringUTFChars(keyStr, key);
 }
 
 JNIEXPORT jboolean JNICALL
@@ -779,18 +746,16 @@ Java_crow_wasmline_JniWasmlineBindings_nativeSetComponentHostHandler(
     JNIEnv *env, jclass thiz, jstring keyStr, jobject jDispatcher) {
   if (!env || !keyStr || !jDispatcher)
     return JNI_FALSE;
-  const char *key = env->GetStringUTFChars(keyStr, nullptr);
+  const JniUtf8String keyUtf8(env, keyStr);
+  const char *key = keyUtf8.cString();
   if (!key)
     return JNI_FALSE;
 
   auto handler = std::make_unique<JniComponentHostHandler>(env, jDispatcher);
-  if (!handler->isValid()) {
-    env->ReleaseStringUTFChars(keyStr, key);
+  if (!handler->isValid())
     return JNI_FALSE;
-  }
   const bool installed =
       wasmline::Api::setComponentHostHandler(key, std::move(handler));
-  env->ReleaseStringUTFChars(keyStr, key);
   return installed ? JNI_TRUE : JNI_FALSE;
 }
 }

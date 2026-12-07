@@ -1637,16 +1637,21 @@ namespace wasmline {
         const bool hasResult = wasmtime_component_func_type_result(functionType, &resultType);
         if (resultCount != (hasResult ? 1u : 0u)) {
             if (hasResult) wasmtime_component_valtype_delete(&resultType);
+            clearTransientResources(transientBorrowed);
             return componentError("Typed Component host import '" + functionLabel + "' received a mismatched result count.");
         }
 
         const auto& values = invocationResult.componentValues();
         if (values.size() != resultCount) {
             if (hasResult) wasmtime_component_valtype_delete(&resultType);
+            clearTransientResources(transientBorrowed);
             return componentError("Typed Component host adapter for '" + functionLabel + "' returned " + std::to_string(values.size()) +
                                   " value(s); expected " + std::to_string(resultCount) + ".");
         }
-        if (!hasResult) return nullptr;
+        if (!hasResult) {
+            clearTransientResources(transientBorrowed);
+            return nullptr;
+        }
 
         const bool converted = toWasmtimeValue(values[0], resultType, &results[0]);
         wasmtime_component_valtype_delete(&resultType);

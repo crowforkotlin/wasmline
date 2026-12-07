@@ -187,49 +187,67 @@ internal object WasmlineLocalPackageResolution {
         )
         return when (resolution) {
             is ArtifactFileResolution.Ready -> {
-                WasmlineTransientArtifacts.register(resolution.path, directory.toString())
+                WasmlineArtifactStaging.registerTransient(resolution.path, directory)
                 LocalArtifactOutcome.Staged(resolution.path)
             }
 
-            is ArtifactFileResolution.HashMismatch -> LocalArtifactOutcome.Failed(
-                failure(
-                    "Artifact '$relativePath' failed SHA-256 verification. Expected $expectedSha256, actual ${resolution.actualSha256}.",
-                    WasmlineLoadStage.ARTIFACT_VALIDATION,
-                    WasmlineErrorCode.ARTIFACT_INTEGRITY_FAILED,
-                ),
-            )
+            is ArtifactFileResolution.HashMismatch -> {
+                WasmlineArtifactStaging.discardTransientDirectory(fileSystem, directory)
+                LocalArtifactOutcome.Failed(
+                    failure(
+                        "Artifact '$relativePath' failed SHA-256 verification. " +
+                            "Expected $expectedSha256, actual ${resolution.actualSha256}.",
+                        WasmlineLoadStage.ARTIFACT_VALIDATION,
+                        WasmlineErrorCode.ARTIFACT_INTEGRITY_FAILED,
+                    ),
+                )
+            }
 
-            is ArtifactFileResolution.SizeMismatch -> LocalArtifactOutcome.Failed(
-                failure(
-                    "Artifact '$relativePath' has size ${resolution.actualSizeBytes}, expected $expectedSizeBytes bytes.",
-                    WasmlineLoadStage.ARTIFACT_VALIDATION,
-                    WasmlineErrorCode.ARTIFACT_INTEGRITY_FAILED,
-                ),
-            )
+            is ArtifactFileResolution.SizeMismatch -> {
+                WasmlineArtifactStaging.discardTransientDirectory(fileSystem, directory)
+                LocalArtifactOutcome.Failed(
+                    failure(
+                        "Artifact '$relativePath' has size ${resolution.actualSizeBytes}, " +
+                            "expected $expectedSizeBytes bytes.",
+                        WasmlineLoadStage.ARTIFACT_VALIDATION,
+                        WasmlineErrorCode.ARTIFACT_INTEGRITY_FAILED,
+                    ),
+                )
+            }
 
-            is ArtifactFileResolution.WriteFailure -> LocalArtifactOutcome.Failed(
-                failure(
-                    "Failed to stage artifact '$relativePath' for the runtime: ${resolution.cause.message ?: "unknown error"}.",
-                    WasmlineLoadStage.ARTIFACT_RESOLUTION,
-                    WasmlineErrorCode.ARTIFACT_IO_FAILED,
-                ),
-            )
+            is ArtifactFileResolution.WriteFailure -> {
+                WasmlineArtifactStaging.discardTransientDirectory(fileSystem, directory)
+                LocalArtifactOutcome.Failed(
+                    failure(
+                        "Failed to stage artifact '$relativePath' for the runtime: " +
+                            (resolution.cause.message ?: "unknown error") + ".",
+                        WasmlineLoadStage.ARTIFACT_RESOLUTION,
+                        WasmlineErrorCode.ARTIFACT_IO_FAILED,
+                    ),
+                )
+            }
 
-            is ArtifactFileResolution.HttpFailure -> LocalArtifactOutcome.Failed(
-                failure(
-                    "Failed to stage artifact '$relativePath' for the runtime.",
-                    WasmlineLoadStage.ARTIFACT_RESOLUTION,
-                    WasmlineErrorCode.ARTIFACT_IO_FAILED,
-                ),
-            )
+            is ArtifactFileResolution.HttpFailure -> {
+                WasmlineArtifactStaging.discardTransientDirectory(fileSystem, directory)
+                LocalArtifactOutcome.Failed(
+                    failure(
+                        "Failed to stage artifact '$relativePath' for the runtime.",
+                        WasmlineLoadStage.ARTIFACT_RESOLUTION,
+                        WasmlineErrorCode.ARTIFACT_IO_FAILED,
+                    ),
+                )
+            }
 
-            ArtifactFileResolution.Missing -> LocalArtifactOutcome.Failed(
-                failure(
-                    "Artifact '$relativePath' disappeared while it was staged.",
-                    WasmlineLoadStage.ARTIFACT_RESOLUTION,
-                    WasmlineErrorCode.ARTIFACT_IO_FAILED,
-                ),
-            )
+            ArtifactFileResolution.Missing -> {
+                WasmlineArtifactStaging.discardTransientDirectory(fileSystem, directory)
+                LocalArtifactOutcome.Failed(
+                    failure(
+                        "Artifact '$relativePath' disappeared while it was staged.",
+                        WasmlineLoadStage.ARTIFACT_RESOLUTION,
+                        WasmlineErrorCode.ARTIFACT_IO_FAILED,
+                    ),
+                )
+            }
         }
     }
 

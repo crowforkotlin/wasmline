@@ -75,7 +75,10 @@ internal class RawMemoryImpl(
             WasmlineCallResult.Failure(failure.failure)
         } catch (failure: CancellationException) {
             throw failure
-        } catch (failure: Exception) {
+        } catch (failure: Throwable) {
+            // Kotlin/Wasm signals a JavaScript throw as JsException, which extends
+            // Throwable but not Exception. A JS RangeError from memory.grow must
+            // become a checked failure like the JNI backend already returns.
             coreFailure(
                 WasmlineErrorCode.MEMORY_OUT_OF_BOUNDS,
                 "Core Wasm memory operation failed: ${failure.message ?: failure}",

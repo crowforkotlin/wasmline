@@ -92,6 +92,9 @@ internal expect fun webTypeNameOf(value: WebJsValue): String
 
 internal expect fun webNewObject(): WebJsObject
 
+/** Creates a plain JavaScript object with no prototype chain. */
+internal expect fun webNewProtoFreeObject(): WebJsObject
+
 internal expect fun webObjectAsValue(obj: WebJsObject): WebJsValue
 
 /** Reads a property; null when absent, null, or undefined. */

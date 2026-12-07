@@ -54,6 +54,26 @@ class WitBindgenToolTest {
     }
 
     @Test
+    fun acceptsOutputMarkedBeforeTheWitDirectoryIsMaterialized() = withToolDirectory { root ->
+        val output = File(root, "generated")
+        WitBindgenTool.prepareGeneratedOutput(output)
+        val serviceWit = File(output, "wit").apply { mkdirs() }
+        File(serviceWit, "wasmline.wit").writeText("package wasmline:service;\n")
+
+        WitBindgenTool(stubGenerator(root, File(root, "invocations.txt"), listOf("plugin.kt"))).generate(
+            WitBindingsRequest(
+                witDirectory = serviceWit,
+                outputDirectory = output,
+                language = WitBindgenLanguage.KOTLIN,
+                world = "plugin",
+            ),
+        )
+
+        assertTrue(File(output, "plugin.kt").isFile)
+        assertTrue(File(output, ".wasmline-generated").isFile)
+    }
+
+    @Test
     fun refusesToCleanAnUnmarkedDirectory() = withToolDirectory { root ->
         val wit = witDirectory(root)
         val output = File(root, "generated").apply {
