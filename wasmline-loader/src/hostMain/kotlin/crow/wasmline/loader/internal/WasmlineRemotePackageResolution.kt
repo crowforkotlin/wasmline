@@ -53,7 +53,7 @@ internal object WasmlineRemotePackageResolution {
 
         val manifestCacheKey = "manifest_${sha256Hex(manifestUrl.encodeToByteArray())}"
         val manifestTimestampKey = "$manifestCacheKey.timestamp"
-        val manifestBytes = try {
+        val manifestFetch = try {
             resolveManifestCached(
                 cache = cache,
                 manifestCacheKey = manifestCacheKey,
@@ -83,6 +83,7 @@ internal object WasmlineRemotePackageResolution {
                 WasmlineErrorCode.ARTIFACT_DOWNLOAD_FAILED,
             )
         }
+        val manifestBytes = manifestFetch.bytes
         if (manifestBytes.size > options.manifestLimits.maxManifestBytes) {
             return failure(
                 "Manifest '$manifestUrl' exceeds the configured manifest byte limit.",
@@ -94,6 +95,7 @@ internal object WasmlineRemotePackageResolution {
         val envelope = try {
             ProtoBuf.decodeFromByteArray(SignedManifestEnvelope.serializer(), manifestBytes)
         } catch (_: Exception) {
+            cache?.let { invalidateManifestCache(it, manifestTimestampKey) }
             return failure(
                 "Failed to parse manifest envelope from '$manifestUrl'.",
                 WasmlineLoadStage.MANIFEST_DECODING,
@@ -108,13 +110,21 @@ internal object WasmlineRemotePackageResolution {
                 limits = options.manifestLimits,
             )
         ) {
-            is WasmlineManifestVerification.Verified -> verification.manifest
+            is WasmlineManifestVerification.Verified -> {
+                if (cache != null && manifestFetch.fromNetwork) {
+                    writeManifestCache(cache, manifestCacheKey, manifestTimestampKey, manifestBytes)
+                }
+                verification.manifest
+            }
 
-            is WasmlineManifestVerification.Rejected -> return failure(
-                verification.cause,
-                verification.stage,
-                verification.code,
-            )
+            is WasmlineManifestVerification.Rejected -> {
+                cache?.let { invalidateManifestCache(it, manifestTimestampKey) }
+                return failure(
+                    verification.cause,
+                    verification.stage,
+                    verification.code,
+                )
+            }
         }
         val resolvedHost = host ?: currentHostArtifactTarget
         val selected = when (val selection = WasmlineArtifactSelector.select(manifest, resolvedHost)) {
@@ -231,23 +241,51 @@ internal object WasmlineRemotePackageResolution {
         maxManifestBytes: Int,
         networkClient: WasmlineNetworkClient?,
         manifestUrl: String,
-    ): ByteArray? {
+    ): ManifestFetch? {
         val log = WasmlineLog.logger
         if (cache != null && manifestTtlMs > 0) {
-            val cached = cache.get(manifestCacheKey)
-            val fetchedAt = cache.get(manifestTimestampKey)?.decodeToString()?.toLongOrNull()
+            val cached = readManifestCache(cache, manifestCacheKey)
+            val fetchedAt = readManifestCache(cache, manifestTimestampKey)?.decodeToString()?.toLongOrNull()
             val cacheAgeMs = fetchedAt?.let { currentTimeMs() - it }
             if (cached != null && cacheAgeMs != null && cacheAgeMs in 0..manifestTtlMs) {
                 log?.debug("$P Manifest cache hit: $manifestCacheKey")
-                return cached
+                return ManifestFetch(bytes = cached, fromNetwork = false)
             }
         }
         if (networkClient == null) return null
         log?.debug("$P Manifest cache miss, fetching: $manifestUrl")
         val bytes = fetchBytes(networkClient, manifestUrl, maxManifestBytes) ?: return null
-        cache?.put(manifestCacheKey, bytes)
-        cache?.put(manifestTimestampKey, currentTimeMs().toString().encodeToByteArray())
-        return bytes
+        // The manifest is cached only after signature verification, so a rejected body
+        // cannot be replayed from the cache for the whole TTL.
+        return ManifestFetch(bytes = bytes, fromNetwork = true)
+    }
+
+    /** Reads one manifest cache entry without letting a cache failure abort the load. */
+    private fun readManifestCache(cache: WasmlineCache, key: String): ByteArray? = runCatching { cache.get(key) }
+        .onFailure { error -> WasmlineLog.logger?.warn("$P Manifest cache read failed: ${error.message}") }
+        .getOrNull()
+
+    /** Publishes a verified fetched manifest and its freshness timestamp. */
+    private fun writeManifestCache(cache: WasmlineCache, manifestCacheKey: String, manifestTimestampKey: String, bytes: ByteArray) {
+        runCatching {
+            cache.put(manifestCacheKey, bytes)
+            cache.put(manifestTimestampKey, currentTimeMs().toString().encodeToByteArray())
+        }.onFailure { error ->
+            WasmlineLog.logger?.warn("$P Manifest cache write failed: ${error.message}")
+        }
+    }
+
+    /**
+     * Forces the next load to refetch a manifest that this load rejected.
+     *
+     * The cache interface has no remove operation, so a zero timestamp makes the
+     * entry older than every positive TTL instead of deleting it.
+     */
+    private fun invalidateManifestCache(cache: WasmlineCache, manifestTimestampKey: String) {
+        runCatching { cache.put(manifestTimestampKey, "0".encodeToByteArray()) }
+            .onFailure { error ->
+                WasmlineLog.logger?.warn("$P Manifest cache invalidation failed: ${error.message}")
+            }
     }
 
     private suspend fun resolveArtifactFile(
@@ -376,8 +414,11 @@ internal object WasmlineRemotePackageResolution {
             expectedSizeBytes = expectedSizeBytes,
             maxArtifactBytes = maxArtifactBytes,
         )
-        if (written !is ArtifactFileResolution.Ready) return written
-        WasmlineTransientArtifacts.register(written.path, directory.toString())
+        if (written !is ArtifactFileResolution.Ready) {
+            WasmlineArtifactStaging.discardTransientDirectory(fileSystem, directory)
+            return written
+        }
+        WasmlineArtifactStaging.registerTransient(written.path, directory)
         return written.copy(cacheHit = true)
     }
 
@@ -421,7 +462,10 @@ internal object WasmlineRemotePackageResolution {
             keepBytes = true,
         )
         return when (staged) {
-            is StagedArtifact.Failed -> staged.resolution
+            is StagedArtifact.Failed -> {
+                WasmlineArtifactStaging.discardTransientDirectory(fileSystem, directory)
+                staged.resolution
+            }
 
             is StagedArtifact.Ready -> {
                 staged.bytes?.let { bytes ->
@@ -430,7 +474,7 @@ internal object WasmlineRemotePackageResolution {
                             WasmlineLog.logger?.warn("$P Custom artifact cache write failed: ${error.message}")
                         }
                 }
-                WasmlineTransientArtifacts.register(staged.path, directory.toString())
+                WasmlineArtifactStaging.registerTransient(staged.path, directory)
                 ArtifactFileResolution.Ready(path = staged.path, cacheHit = false)
             }
         }
@@ -475,10 +519,13 @@ internal object WasmlineRemotePackageResolution {
             keepBytes = false,
         )
         return when (staged) {
-            is StagedArtifact.Failed -> staged.resolution
+            is StagedArtifact.Failed -> {
+                WasmlineArtifactStaging.discardTransientDirectory(fileSystem, directory)
+                staged.resolution
+            }
 
             is StagedArtifact.Ready -> {
-                WasmlineTransientArtifacts.register(staged.path, directory.toString())
+                WasmlineArtifactStaging.registerTransient(staged.path, directory)
                 ArtifactFileResolution.Ready(path = staged.path, cacheHit = false)
             }
         }
@@ -632,6 +679,13 @@ internal object WasmlineRemotePackageResolution {
 
     private fun failure(cause: String, stage: WasmlineLoadStage, code: WasmlineErrorCode): WasmlineSourceResolution.Complete =
         structuredResolutionFailure(stage, code, cause)
+
+    /**
+     * Carries one manifest read and whether it came from the network.
+     *
+     * Only a network response is published after verification.
+     */
+    private class ManifestFetch(val bytes: ByteArray, val fromNetwork: Boolean)
 
     /**
      * Tracks one keyed artifact download mutex and active users.

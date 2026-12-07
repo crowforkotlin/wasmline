@@ -110,8 +110,7 @@ internal class WebWasmPlugin(binary: ByteArray) {
             paramTypes = listOf(WebWasmType.I32, WebWasmType.I32),
             resultTypes = listOf(WebWasmType.I32),
         ) { args ->
-            requireMemory().write(args[0].i32(), webSecureRandomBytes(args[1].i32()))
-            listOf(WebWasmValue.I32(0))
+            listOf(WebWasmValue.I32(wasiRandomGet(args[0].i32(), args[1].i32())))
         }
         .function(
             module = WASI_MODULE,
@@ -148,6 +147,9 @@ internal class WebWasmPlugin(binary: ByteArray) {
             resultTypes = emptyList(),
         ) { args ->
             val length = args[1].i32()
+            if (length < 0 || length > MAX_RESPONSE_BYTES) {
+                throw WebWasmException("Wasmline response exceeds the supported $MAX_RESPONSE_BYTES-byte limit.")
+            }
             invocation.setResponse(if (length == 0) EMPTY else requireMemory().read(args[0].i32(), length))
             emptyList()
         }
@@ -187,6 +189,7 @@ internal class WebWasmPlugin(binary: ByteArray) {
 
     /** Writes WASI stdout/stderr using the fd_write shim and returns a WASI errno. */
     private fun wasiFdWrite(fd: Int, iovsPointer: Int, iovsCount: Int, writtenPointer: Int): Int {
+        if (fd != STDOUT_FD && fd != STDERR_FD) return WASI_ERRNO_BADF
         if (iovsCount < 0) return WASI_ERRNO_INVAL
         val iovecBytes = iovsCount.toLong() * IOVEC_SIZE
         val memory = requireMemory()
@@ -194,20 +197,29 @@ internal class WebWasmPlugin(binary: ByteArray) {
         val iovecs = memory.read(iovsPointer, iovecBytes.toInt())
 
         var total = 0L
-        val merged = StringBuilder()
         for (index in 0 until iovsCount) {
-            val pointer = iovecs.readI32Le(index * IOVEC_SIZE)
             val length = iovecs.readI32Le(index * IOVEC_SIZE + 4)
             if (length < 0) return WASI_ERRNO_INVAL
-            if (length > 0) merged.append(memory.readText(pointer, length))
             total += length
             if (total > Int.MAX_VALUE) return WASI_ERRNO_INVAL
         }
-        if (writtenPointer != 0) {
-            memory.write(writtenPointer, total.toInt().toLeBytes())
+        if (!memory.isValidRange(writtenPointer, 4)) return WASI_ERRNO_INVAL
+        memory.write(writtenPointer, total.toInt().toLeBytes())
+
+        val merged = ByteArray(total.toInt())
+        var cursor = 0
+        for (index in 0 until iovsCount) {
+            val pointer = iovecs.readI32Le(index * IOVEC_SIZE)
+            val length = iovecs.readI32Le(index * IOVEC_SIZE + 4)
+            if (length > 0) {
+                if (!memory.isValidRange(pointer, length)) return WASI_ERRNO_INVAL
+                val span = memory.read(pointer, length)
+                span.copyInto(merged, cursor)
+                cursor += length
+            }
         }
 
-        val text = merged.toString().trimEnd()
+        val text = merged.decodeToString().trimEnd()
         if (text.isNotEmpty()) {
             val log = WasmlineLog.logger
             when {
@@ -215,6 +227,22 @@ internal class WebWasmPlugin(binary: ByteArray) {
                 log != null -> log.info(text)
                 else -> println(text)
             }
+        }
+        return WASI_ERRNO_SUCCESS
+    }
+
+    /** Fills one WASI `random_get` destination in Web Crypto sized chunks. */
+    private fun wasiRandomGet(pointer: Int, length: Int): Int {
+        if (length < 0) return WASI_ERRNO_INVAL
+        val memory = requireMemory()
+        if (!memory.isValidRange(pointer, length)) return WASI_ERRNO_INVAL
+        var offset = 0
+        while (offset < length) {
+            val chunkSize = minOf(length - offset, MAX_RANDOM_CHUNK)
+            val target = pointer + offset
+            if (target < 0 || !memory.isValidRange(target, chunkSize)) return WASI_ERRNO_INVAL
+            memory.write(target, webSecureRandomBytes(chunkSize))
+            offset += chunkSize
         }
         return WASI_ERRNO_SUCCESS
     }
@@ -254,6 +282,7 @@ internal class WebWasmPlugin(binary: ByteArray) {
         }
 
         return if (response.size <= outCapacity) {
+            invocation.setOverflow(EMPTY)
             memory.write(outPointer, response)
             response.size
         } else {
@@ -273,9 +302,13 @@ internal class WebWasmPlugin(binary: ByteArray) {
         const val INIT_EXPORT = "__wasmline_wasi_init"
         const val ENTRY_EXPORT = "__wasmline_wasi_entry"
         const val IOVEC_SIZE = 8
+        const val STDOUT_FD = 1
         const val STDERR_FD = 2
         const val WASI_ERRNO_SUCCESS = 0
+        const val WASI_ERRNO_BADF = 8
         const val WASI_ERRNO_INVAL = 28
+        const val MAX_RESPONSE_BYTES = 64 * 1024 * 1024
+        const val MAX_RANDOM_CHUNK = 65_536
         const val NANOS_PER_MILLI = 1_000_000L
     }
 }

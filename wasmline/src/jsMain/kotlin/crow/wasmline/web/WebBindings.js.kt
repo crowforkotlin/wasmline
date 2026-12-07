@@ -33,6 +33,8 @@ internal actual fun webTypeNameOf(value: WebJsValue): String = rawTypeOf(value.r
 
 internal actual fun webNewObject(): WebJsObject = WebJsObject(rawNewObject())
 
+internal actual fun webNewProtoFreeObject(): WebJsObject = WebJsObject(rawNewProtoFreeObject())
+
 internal actual fun webObjectAsValue(obj: WebJsObject): WebJsValue = WebJsValue(obj.raw)
 
 internal actual fun webObjectRead(obj: WebJsObject, name: String): WebJsValue? {
@@ -166,19 +168,35 @@ internal actual fun webNowMillis(): Double = rawNowMillis()
 internal actual fun webSecureRandomBytes(size: Int): ByteArray {
     require(size >= 0) { "Random byte count must not be negative." }
     val array = Int8Array(size)
-    rawCryptoGetRandomValues(array)
+    var offset = 0
+    while (offset < size) {
+        val chunkSize = minOf(size - offset, MAX_RANDOM_BYTES)
+        rawCryptoGetRandomValues(Int8Array(array.buffer, offset, chunkSize))
+        offset += chunkSize
+    }
     return array.unsafeCast<ByteArray>()
 }
 
 internal actual fun webFetchBytes(url: String, onSuccess: (ByteArray) -> Unit, onFailure: (String) -> Unit) {
+    var settled = false
     fetch(url)
         .then { response ->
             check(response.ok) { "HTTP ${response.status} ${response.statusText}" }
             response.arrayBuffer()
         }
         .unsafeCast<Promise<ArrayBuffer>>()
-        .then { buffer -> onSuccess(Int8Array(buffer).unsafeCast<ByteArray>()) }
-        .catch { failure -> onFailure(failure.message ?: failure.toString()) }
+        .then { buffer ->
+            if (!settled) {
+                settled = true
+                onSuccess(Int8Array(buffer).unsafeCast<ByteArray>())
+            }
+        }
+        .catch { failure ->
+            if (!settled) {
+                settled = true
+                onFailure(failure.message ?: failure.toString())
+            }
+        }
 }
 
 private external fun fetch(resource: String): Promise<Response>
@@ -193,6 +211,8 @@ private fun rawIsNullish(value: Any?): Boolean = js("value == null")
 private fun rawTypeOf(value: Any?): String = js("typeof value")
 
 private fun rawNewObject(): Any = js("({})")
+
+private fun rawNewProtoFreeObject(): Any = js("Object.create(null)")
 
 private fun rawReadProperty(target: Any, name: String): Any? = js("target[name]")
 
@@ -221,6 +241,9 @@ private fun rawOutcomeSucceeded(outcome: Any): Boolean = js("outcome.ok === true
 private fun rawNowMillis(): Double = js("Date.now()")
 
 private fun rawCryptoGetRandomValues(array: Int8Array): Unit = js("crypto.getRandomValues(array)")
+
+/** Web Crypto rejects a single request larger than this many bytes. */
+private const val MAX_RANDOM_BYTES: Int = 65_536
 
 private fun rawVariadicFunction(handler: (Array<Any?>) -> Any?): Any =
     js("(function () { return handler(Array.prototype.slice.call(arguments)); })")

@@ -129,6 +129,7 @@ internal class WasmlineFileCache(
         val reservation = reserveSpace(expectedSizeBytes, target)
         if (reservation == null) {
             return stageTransientArtifact(
+                extension = extension,
                 expectedSha256 = expectedSha256,
                 expectedSizeBytes = expectedSizeBytes,
                 maxArtifactBytes = maxArtifactBytes,
@@ -158,6 +159,7 @@ internal class WasmlineFileCache(
      * directory.
      */
     private suspend fun stageTransientArtifact(
+        extension: String,
         expectedSha256: String,
         expectedSizeBytes: Long,
         maxArtifactBytes: Long,
@@ -168,8 +170,7 @@ internal class WasmlineFileCache(
             ?: return ArtifactFileResolution.WriteFailure(
                 IllegalStateException("No transient directory is available for an oversized artifact."),
             )
-        val extension = artifactUrl.substringAfterLast('.', missingDelimiterValue = "")
-        val target = WasmlineArtifactStaging.transientFile(transientDirectory, if (extension.isEmpty()) "" else ".$extension")
+        val target = WasmlineArtifactStaging.transientFile(transientDirectory, extension)
         val staged = WasmlineArtifactStaging.download(
             target = target,
             fileSystem = fileSystem,
@@ -181,10 +182,13 @@ internal class WasmlineFileCache(
             keepBytes = false,
         )
         return when (staged) {
-            is StagedArtifact.Failed -> staged.resolution
+            is StagedArtifact.Failed -> {
+                WasmlineArtifactStaging.discardTransientDirectory(fileSystem, transientDirectory)
+                staged.resolution
+            }
 
             is StagedArtifact.Ready -> {
-                WasmlineTransientArtifacts.register(staged.path, transientDirectory.toString())
+                WasmlineArtifactStaging.registerTransient(staged.path, transientDirectory)
                 ArtifactFileResolution.Ready(path = staged.path, cacheHit = false)
             }
         }

@@ -95,8 +95,12 @@ internal class WebWasmInvocationState {
         overflow = bytes
     }
 
-    /** Returns the oversized outbound response recorded for the slow path. */
-    fun overflowResponse(): ByteArray = overflow
+    /** Returns and clears the oversized outbound response recorded for the slow path. */
+    fun overflowResponse(): ByteArray {
+        val result = overflow
+        overflow = EMPTY
+        return result
+    }
 
     private fun inbound(type: Int): ByteArray = if (type == 0) action else payload
 

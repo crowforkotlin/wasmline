@@ -12,7 +12,7 @@ package crow.wasmline.web
  */
 internal class WebWasmImportsBuilder {
 
-    private val root = webNewObject()
+    private val root = webNewProtoFreeObject()
 
     /**
      * Registers a typed host function import: incoming arguments are decoded
@@ -62,7 +62,7 @@ internal class WebWasmImportsBuilder {
 
     private fun namespace(module: String): WebJsObject {
         require(module !in RESERVED_NAMESPACES) { "Import module name is reserved: $module" }
-        return webObjectReadObject(root, module) ?: webNewObject().also { created ->
+        return webObjectReadObject(root, module) ?: webNewProtoFreeObject().also { created ->
             webObjectWriteObject(root, module, created)
         }
     }

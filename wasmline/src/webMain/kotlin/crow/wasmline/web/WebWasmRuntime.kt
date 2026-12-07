@@ -154,15 +154,21 @@ internal class WebWasmMemory internal constructor(private val memory: WebJsValue
 
     fun readText(pointer: Int, length: Int): String = read(pointer, length).decodeToString()
 
+    /** Returns whether [pointer]/[length] address bytes inside the current linear memory. */
+    fun isValidRange(pointer: Int, length: Int): Boolean {
+        val size = byteSize
+        return pointer >= 0 && length >= 0 &&
+            pointer.toLong() <= size && length.toLong() <= size - pointer.toLong()
+    }
+
     fun grow(deltaPages: Int): Long {
         require(deltaPages >= 0) { "WebAssembly memory growth must not be negative." }
         return webMemoryGrow(memory, deltaPages)
     }
 
     private fun requireValidRange(pointer: Int, length: Int) {
-        val size = byteSize
-        require(pointer >= 0 && length >= 0 && pointer.toLong() <= size && length.toLong() <= size - pointer.toLong()) {
-            "WebAssembly memory range pointer=$pointer length=$length exceeds size=$size."
+        require(isValidRange(pointer, length)) {
+            "WebAssembly memory range pointer=$pointer length=$length exceeds size=$byteSize."
         }
     }
 

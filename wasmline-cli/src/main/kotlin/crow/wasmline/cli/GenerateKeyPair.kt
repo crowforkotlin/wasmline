@@ -43,6 +43,10 @@ internal class GenerateKeyPair(private val out: PrintStream = System.out) : Clik
         .flag(default = false)
         .help("Save keys to files in the output directory")
 
+    private val force by option("-f", "--force")
+        .flag(default = false)
+        .help("Overwrite existing key files")
+
     private val outputDir by option("-o", "--output")
         .file(canBeFile = false, canBeDir = true)
         .default(File(DEFAULT_OUTPUT_DIR))
@@ -67,6 +71,10 @@ internal class GenerateKeyPair(private val out: PrintStream = System.out) : Clik
         if (!outputDir.exists()) outputDir.mkdirs()
         val privateKeyFile = File(outputDir, PRIVATE_KEY_FILE_NAME)
         val publicKeyFile = File(outputDir, PUBLIC_KEY_FILE_NAME)
+        check(force || (!privateKeyFile.exists() && !publicKeyFile.exists())) {
+            "Refusing to overwrite existing signing keys in ${outputDir.absolutePath}. " +
+                "Remove both key files explicitly to rotate the signing identity, or pass --force."
+        }
         PersistentKeyFiles.writePrivateKey(privateKeyFile, privateKeyHex)
         publicKeyFile.writeText(publicKeyHex)
         out.println(

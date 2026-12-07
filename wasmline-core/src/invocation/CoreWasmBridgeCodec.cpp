@@ -15,6 +15,8 @@ namespace wasmline {
     namespace {
         constexpr uint32_t kMaxCount = 1'000'000;
         constexpr uint32_t kMaxBytes = 16 * 1024 * 1024;
+        // Two length-prefixed non-empty names and two signature counts.
+        constexpr size_t kMinImportBytes = 16;
 
         /**
          * Reads bounded scalar and byte fields from a native bridge record.
@@ -49,6 +51,8 @@ namespace wasmline {
             }
 
             bool empty() const { return position_ == size_; }
+
+            size_t remaining() const { return size_ - position_; }
 
         private:
             const uint8_t* data_;
@@ -150,6 +154,10 @@ namespace wasmline {
             return false;
         }
         imports->clear();
+        if (count > reader.remaining() / kMinImportBytes) {
+            if (error) *error = "Raw import declaration count exceeds the payload.";
+            return false;
+        }
         imports->reserve(count);
         for (uint32_t index = 0; index < count; ++index) {
             RawImportDefinition definition;

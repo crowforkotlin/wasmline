@@ -9,6 +9,7 @@ import org.gradle.tooling.events.task.TaskFinishEvent
 import org.gradle.tooling.events.task.TaskSuccessResult
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Configures the task paths observed by one assemble state service.
@@ -32,10 +33,27 @@ internal abstract class WasmlineAssembleStateService :
     AutoCloseable {
     private val attemptedAssemble = AtomicInteger(0)
     private val successfulAssemble = AtomicBoolean(false)
+    private val claimedPackageVariant = AtomicReference<String?>(null)
 
     /** Records an assemble invocation before its build dependencies execute. */
     fun markAttempted() {
         attemptedAssemble.incrementAndGet()
+    }
+
+    /**
+     * Claims the shared package output path for one build variant.
+     *
+     * Debug and release assemblies publish to the same `wasmline/output` and
+     * `wasmline/dist` paths. The first variant wins; a second variant in the same
+     * build fails before it can replace the package that already exists.
+     */
+    fun claimPackageOutput(variant: String): Boolean {
+        while (true) {
+            val current = claimedPackageVariant.get()
+            if (current == variant) return true
+            if (current != null) return false
+            if (claimedPackageVariant.compareAndSet(null, variant)) return true
+        }
     }
 
     /** Records a completed assemble after its package transaction has been committed. */

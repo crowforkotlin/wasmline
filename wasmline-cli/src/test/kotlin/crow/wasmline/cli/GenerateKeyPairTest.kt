@@ -26,6 +26,7 @@ import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermission
 import kotlin.io.path.createTempDirectory
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -97,11 +98,30 @@ class GenerateKeyPairTest {
                 setOf(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE, PosixFilePermission.GROUP_READ),
             )
 
-            runCommand("--save", "-o", outputDirectory.absolutePath)
+            runCommand("--save", "--force", "-o", outputDirectory.absolutePath)
 
             val permissions = Files.getPosixFilePermissions(privateKeyFile.toPath())
             assertEquals(setOf(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE), permissions)
             assertTrue(PRIVATE_KEY_FILE_PATTERN.matches(privateKeyFile.readText()))
+        } finally {
+            outputDirectory.deleteRecursively()
+        }
+    }
+
+    @Test fun saveRefusesToOverwriteExistingKeysWithoutForce() {
+        val outputDirectory = createTempDirectory("wasmline-keys-refuse").toFile()
+        try {
+            val privateKeyFile = File(outputDirectory, GenerateKeyPair.PRIVATE_KEY_FILE_NAME)
+            val publicKeyFile = File(outputDirectory, GenerateKeyPair.PUBLIC_KEY_FILE_NAME)
+            privateKeyFile.writeText("existing-private")
+            publicKeyFile.writeText("existing-public")
+
+            assertFailsWith<IllegalStateException> {
+                runCommand("--save", "-o", outputDirectory.absolutePath)
+            }
+
+            assertEquals("existing-private", privateKeyFile.readText())
+            assertEquals("existing-public", publicKeyFile.readText())
         } finally {
             outputDirectory.deleteRecursively()
         }

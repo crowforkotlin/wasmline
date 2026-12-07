@@ -34,6 +34,8 @@ internal actual fun webTypeNameOf(value: WebJsValue): String = rawTypeOf(value.r
 
 internal actual fun webNewObject(): WebJsObject = WebJsObject(rawNewObject())
 
+internal actual fun webNewProtoFreeObject(): WebJsObject = WebJsObject(rawNewProtoFreeObject())
+
 internal actual fun webObjectAsValue(obj: WebJsObject): WebJsValue = WebJsValue(obj.raw)
 
 internal actual fun webObjectRead(obj: WebJsObject, name: String): WebJsValue? {
@@ -190,9 +192,16 @@ internal actual fun webNowMillis(): Double = rawNowMillis()
 
 internal actual fun webSecureRandomBytes(size: Int): ByteArray {
     require(size >= 0) { "Random byte count must not be negative." }
-    val array = rawNewUint8Array(size)
-    rawCryptoGetRandomValues(array)
-    return webBytesCopyOut(WebBytes(array))
+    val result = ByteArray(size)
+    var offset = 0
+    while (offset < size) {
+        val chunkSize = minOf(size - offset, MAX_RANDOM_BYTES)
+        val chunk = rawNewUint8Array(chunkSize)
+        rawCryptoGetRandomValues(chunk)
+        webBytesCopyOut(WebBytes(chunk)).copyInto(result, offset)
+        offset += chunkSize
+    }
+    return result
 }
 
 internal actual fun webFetchBytes(url: String, onSuccess: (ByteArray) -> Unit, onFailure: (String) -> Unit) {
@@ -210,6 +219,8 @@ private fun rawIsNullish(value: JsAny?): Boolean = js("value == null")
 private fun rawTypeOf(value: JsAny?): String = js("typeof value")
 
 private fun rawNewObject(): JsAny = js("({})")
+
+private fun rawNewProtoFreeObject(): JsAny = js("Object.create(null)")
 
 private fun rawReadProperty(target: JsAny, name: String): JsAny? = js("target[name]")
 
@@ -289,10 +300,14 @@ private fun rawNowMillis(): Double = js("Date.now()")
 
 private fun rawCryptoGetRandomValues(array: JsAny): Unit = js("crypto.getRandomValues(array)")
 
+/** Web Crypto rejects a single request larger than this many bytes. */
+private const val MAX_RANDOM_BYTES: Int = 65_536
+
 private fun rawVariadicFunction(handler: (JsAny) -> JsAny?): JsAny = js("((...args) => handler(args))")
 
 private fun rawFetchBytes(url: String, onSuccess: (JsAny) -> Unit, onFailure: (String) -> Unit): Unit = js(
     """{
+        let settled = false;
         fetch(url)
             .then((response) => {
                 if (!response.ok) {
@@ -300,7 +315,17 @@ private fun rawFetchBytes(url: String, onSuccess: (JsAny) -> Unit, onFailure: (S
                 }
                 return response.arrayBuffer();
             })
-            .then((buffer) => { onSuccess(new Uint8Array(buffer)); })
-            .catch((error) => { onFailure(error && error.message ? error.message : String(error)); });
+            .then((buffer) => {
+                if (!settled) {
+                    settled = true;
+                    onSuccess(new Uint8Array(buffer));
+                }
+            })
+            .catch((error) => {
+                if (!settled) {
+                    settled = true;
+                    onFailure(error && error.message ? error.message : String(error));
+                }
+            });
     }""",
 )
