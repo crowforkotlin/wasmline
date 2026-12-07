@@ -261,18 +261,12 @@ internal object WasmlineRemotePackageResolution {
     }
 
     /** Reads one manifest cache entry without letting a cache failure abort the load. */
-    private fun readManifestCache(cache: WasmlineCache, key: String): ByteArray? =
-        runCatching { cache.get(key) }
-            .onFailure { error -> WasmlineLog.logger?.warn("$P Manifest cache read failed: ${error.message}") }
-            .getOrNull()
+    private fun readManifestCache(cache: WasmlineCache, key: String): ByteArray? = runCatching { cache.get(key) }
+        .onFailure { error -> WasmlineLog.logger?.warn("$P Manifest cache read failed: ${error.message}") }
+        .getOrNull()
 
     /** Publishes a verified fetched manifest and its freshness timestamp. */
-    private fun writeManifestCache(
-        cache: WasmlineCache,
-        manifestCacheKey: String,
-        manifestTimestampKey: String,
-        bytes: ByteArray,
-    ) {
+    private fun writeManifestCache(cache: WasmlineCache, manifestCacheKey: String, manifestTimestampKey: String, bytes: ByteArray) {
         runCatching {
             cache.put(manifestCacheKey, bytes)
             cache.put(manifestTimestampKey, currentTimeMs().toString().encodeToByteArray())
