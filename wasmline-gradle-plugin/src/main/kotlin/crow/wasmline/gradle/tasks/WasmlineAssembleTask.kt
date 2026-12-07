@@ -105,6 +105,12 @@ internal abstract class WasmlineAssembleTask @Inject constructor(private val exe
     /** Creates the signed directory and ZIP without replacing the last success until completion. */
     @TaskAction
     fun assemble() {
+        assembleStateService.orNull?.let { state ->
+            check(state.claimPackageOutput(buildVariant.get())) {
+                "wasmlineAssembleDebug and wasmlineAssembleRelease share build/wasmline/output; " +
+                    "run one variant per build."
+            }
+        }
         val id = pluginId.get()
         val version = pluginVersion.get()
         val folderName = "$id-$version"
