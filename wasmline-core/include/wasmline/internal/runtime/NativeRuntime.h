@@ -54,7 +54,7 @@ namespace wasmline {
         void releaseArtifact(const std::string& key);
 
         /** Installs an outbound Service handler. */
-        void setOutboundHandler(const std::string& key, std::string codec, std::unique_ptr<OutboundHandler> handler);
+        bool setOutboundHandler(const std::string& key, std::string codec, std::unique_ptr<OutboundHandler> handler);
 
         /** Installs a typed Component host handler. */
         bool setComponentHostHandler(const std::string& key, std::unique_ptr<ComponentHostHandler> handler);

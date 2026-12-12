@@ -11,6 +11,7 @@ import crow.wasmline.WasmlineExecutionModel
 import crow.wasmline.loader.model.SignedManifestEnvelope
 import crow.wasmline.loader.model.WasmlineAotCompatibilityProfile
 import crow.wasmline.loader.model.WasmlineManifest
+import crow.wasmline.loader.model.WasmlineManifestLimits
 import crow.wasmline.loader.model.WasmlineManifestProtocol
 import crow.wasmline.loader.model.WasmlineManifestWireFormat
 import crow.wasmline.loader.tooling.WasmlineSigningTooling
@@ -127,11 +128,15 @@ class ManifestSigner {
                 artifactTargets = request.buildRecord.artifactTargets,
             ),
         )
-        WasmlineManifestProtocol.validationError(manifest)?.let { cause ->
+        val limits = WasmlineManifestLimits()
+        WasmlineManifestProtocol.validationError(manifest, limits)?.let { cause ->
             error("Cannot sign an invalid Wasmline manifest: $cause")
         }
 
         val payload = ProtoBuf.encodeToByteArray(WasmlineManifest.serializer(), manifest)
+        require(payload.size <= limits.maxPayloadBytes) {
+            "Manifest payload is ${payload.size} bytes; maximum is ${limits.maxPayloadBytes} bytes."
+        }
         val formatVersion = WasmlineManifestWireFormat.CURRENT_FORMAT_VERSION
         val privateKey = resolveKey(request.signingKey).decodeHex().toByteArray()
         val signature = WasmlineSigningTooling.signEd25519(
@@ -145,8 +150,12 @@ class ManifestSigner {
             formatVersion = formatVersion,
             payload = payload,
         )
+        val encodedEnvelope = ProtoBuf.encodeToByteArray(SignedManifestEnvelope.serializer(), envelope)
+        require(encodedEnvelope.size <= limits.maxManifestBytes) {
+            "Signed manifest is ${encodedEnvelope.size} bytes; maximum is ${limits.maxManifestBytes} bytes."
+        }
         val manifestFile = File(outputDirectory, DEFAULT_MANIFEST_NAME)
-        manifestFile.writeBytes(ProtoBuf.encodeToByteArray(SignedManifestEnvelope.serializer(), envelope))
+        manifestFile.writeBytes(encodedEnvelope)
         writeDebugRecords(request.buildRecord, manifest, outputDirectory)
         request.logger("Manifest signed with ${WasmlineManifestWireFormat.SIGNATURE_ALGORITHM}")
         request.logger("Manifest written to: ${manifestFile.absolutePath} (${manifestFile.length()} bytes)")

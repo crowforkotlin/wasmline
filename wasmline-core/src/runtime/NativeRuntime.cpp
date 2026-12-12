@@ -169,17 +169,16 @@ namespace wasmline {
         }
     }
 
-    void NativeRuntime::setOutboundHandler(const std::string& key, std::string codec, std::unique_ptr<OutboundHandler> handler) {
+    bool NativeRuntime::setOutboundHandler(const std::string& key, std::string codec, std::unique_ptr<OutboundHandler> handler) {
         bool isComponent = false;
         {
             std::shared_lock<std::shared_mutex> lock(lifecycleMutex_);
             isComponent = Component::getInstance().get(key) != nullptr;
         }
         if (isComponent) {
-            componentSessions_.setOutboundHandler(key, std::move(codec), std::move(handler));
-        } else {
-            serviceSessions_.setOutboundHandler(key, std::move(handler));
+            return componentSessions_.setOutboundHandler(key, std::move(codec), std::move(handler));
         }
+        return serviceSessions_.setOutboundHandler(key, std::move(handler));
     }
 
     bool NativeRuntime::setComponentHostHandler(const std::string& key, std::unique_ptr<ComponentHostHandler> handler) {

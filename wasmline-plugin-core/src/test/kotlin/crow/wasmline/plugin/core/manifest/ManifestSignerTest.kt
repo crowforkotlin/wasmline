@@ -8,6 +8,7 @@ import crow.wasmline.WasmlineExecutionModel
 import crow.wasmline.WasmlineInvocationProtocol
 import crow.wasmline.loader.model.SignedManifestEnvelope
 import crow.wasmline.loader.model.WasmlineArtifactVariant
+import crow.wasmline.loader.model.WasmlineManifestLimits
 import crow.wasmline.loader.model.WasmlineRuntimeContract
 import crow.wasmline.plugin.core.aot.AotCompatibilityProfileSpec
 import crow.wasmline.plugin.core.aot.WasmlineAotBuildRecord
@@ -22,6 +23,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /**
  * Verifies that manifest signing rejects incomplete or inconsistent AOT build records.
@@ -50,6 +52,42 @@ class ManifestSignerTest {
 
         val envelope = ProtoBuf.decodeFromByteArray(SignedManifestEnvelope.serializer(), manifest.readBytes())
         assertEquals("package-2026", envelope.publicKeyId)
+    }
+
+    @Test
+    fun rejectsOversizedPayloadBeforePublishingManifest() {
+        listOf(false, true).forEach { existingManifest ->
+            withSigningDirectory { directory ->
+                val selectedProfile = profile(FIRST_PROFILE_ID, "12.3.4")
+                val outputs = listOf(aotOutput(selectedProfile.id), rawOutput())
+                val record = record(
+                    profiles = listOf(selectedProfile),
+                    outputs = outputs,
+                    artifactTargets = aggregateWasmlineArtifactTargets(outputs),
+                )
+                writeContentObjects(record, directory)
+                val manifestFile = File(directory, ManifestSigner.DEFAULT_MANIFEST_NAME)
+                if (existingManifest) manifestFile.writeText("previous manifest")
+                val messages = mutableListOf<String>()
+                val metadata = (0 until 80).associate { "key-$it" to "a".repeat(WasmlineManifestLimits.DEFAULT_MAX_STRING_BYTES) }
+
+                val failure = assertFailsWith<IllegalArgumentException> {
+                    ManifestSigner().createSignedManifest(
+                        signingRequest(record, directory).copy(metadata = metadata, logger = messages::add),
+                    )
+                }
+
+                assertTrue(failure.message.orEmpty().startsWith("Manifest payload is "))
+                assertTrue(failure.message.orEmpty().contains("maximum is ${WasmlineManifestLimits.DEFAULT_MAX_PAYLOAD_BYTES} bytes"))
+                if (existingManifest) {
+                    assertEquals("previous manifest", manifestFile.readText())
+                } else {
+                    assertFalse(manifestFile.exists())
+                }
+                assertTrue(messages.isEmpty())
+                assertFalse(File(directory, "debug").exists())
+            }
+        }
     }
 
     @Test

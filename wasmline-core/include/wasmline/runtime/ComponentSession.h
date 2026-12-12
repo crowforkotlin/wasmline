@@ -46,11 +46,11 @@ namespace wasmline {
         /** Invokes an exported component function. */
         InvocationResult invoke(std::string_view exportName, const std::vector<ComponentValue>& arguments);
 
-        /** Sets the handler and codec expected by the imported Wasmline Service interface. */
-        void setOutboundHandler(std::unique_ptr<OutboundHandler> handler, std::string codec);
+        /** Sets the Service handler and codec, rejecting rebinding from an active callback. */
+        bool setOutboundHandler(std::unique_ptr<OutboundHandler> handler, std::string codec);
 
-        /** Sets the typed handler for non-WASI Component Model imports. */
-        void setComponentHostHandler(std::unique_ptr<ComponentHostHandler> handler);
+        /** Sets the typed Component handler, rejecting rebinding from an active callback. */
+        bool setComponentHostHandler(std::unique_ptr<ComponentHostHandler> handler);
 
         /** Drops one owned resource previously returned by this session. */
         ResourceDropOutcome dropResource(const ComponentResourceReference& reference);

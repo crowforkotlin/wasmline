@@ -118,8 +118,8 @@ namespace wasmline {
         /** Releases one explicitly instantiated Component session without releasing its artifact. */
         static void releaseComponentInstance(const std::string& instanceKey);
 
-        /** Sets the host handler and serialization codec for outbound calls. */
-        static void setOutboundHandler(const std::string& key, std::string codec, std::unique_ptr<OutboundHandler> handler);
+        /** Sets the outbound handler and codec, returning whether the binding was accepted. */
+        static bool setOutboundHandler(const std::string& key, std::string codec, std::unique_ptr<OutboundHandler> handler);
 
         /** Installs a typed host handler before a new Component session is initialized. */
         static bool setComponentHostHandler(const std::string& key, std::unique_ptr<ComponentHostHandler> handler);

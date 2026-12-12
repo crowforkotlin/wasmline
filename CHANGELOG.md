@@ -2,7 +2,24 @@
 
 ## Unreleased
 
-No unreleased changes.
+### Host. WIT bindings
+
+- #85 Include named dependencies of `use`-imported types and resolve them in
+  their declaring interfaces. Reject unresolved or conflicting type names.
+- #86 Preserve nested options in tuple and result encoders and decoders.
+- Avoid generated name collisions when a world imports and exports the same
+  interface. Preserve existing import-only interface and binding names.
+
+### Core. Component handlers
+
+- #87 Reject handler rebinding from an active Component callback instead of
+  acquiring the session mutex again. Report rejected bindings to Kotlin and
+  preserve the existing Kotlin/Native callback registry entry.
+
+### Builder. Manifest
+
+- #88 Reject encoded payloads and signed envelopes above the loader's default
+  byte limits before replacing `manifest.wlm` or reporting signing success.
 
 ## 1.0.0-beta2
 

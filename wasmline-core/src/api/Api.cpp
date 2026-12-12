@@ -137,8 +137,8 @@ namespace wasmline {
         NativeRuntime::instance().releaseComponentInstance(instanceKey);
     }
 
-    void Api::setOutboundHandler(const std::string& key, std::string codec, std::unique_ptr<OutboundHandler> handler) {
-        NativeRuntime::instance().setOutboundHandler(key, std::move(codec), std::move(handler));
+    bool Api::setOutboundHandler(const std::string& key, std::string codec, std::unique_ptr<OutboundHandler> handler) {
+        return NativeRuntime::instance().setOutboundHandler(key, std::move(codec), std::move(handler));
     }
 
     bool Api::setComponentHostHandler(const std::string& key, std::unique_ptr<ComponentHostHandler> handler) {

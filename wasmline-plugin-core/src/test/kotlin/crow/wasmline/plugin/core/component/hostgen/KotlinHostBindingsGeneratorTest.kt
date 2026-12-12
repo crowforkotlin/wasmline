@@ -322,6 +322,129 @@ class KotlinHostBindingsGeneratorTest {
     }
 
     @Test
+    fun resolvesNamedDependenciesOfUsedTypes() = withGeneratorDirectory { root ->
+        val wit = File(root, "wit").apply { mkdirs() }
+        File(wit, "world.wit").writeText(
+            """
+            package sample:closure@1.0.0;
+            interface types {
+              record leaf { value: u8, }
+              record node { child: leaf, }
+            }
+            interface api {
+              use types.{node};
+              echo: func(input: node) -> node;
+            }
+            world plugin { export api; }
+            """.trimIndent(),
+        )
+        val generated = KotlinHostBindingsGenerator.generate(
+            KotlinHostBindingsRequest(wit, File(root, "generated"), "plugin", "generated.closure"),
+        )
+        val source = generated.outputFile.readText()
+        assertTrue(source.contains("data class Node("))
+        assertTrue(source.contains("data class Leaf("))
+        assertTrue(source.contains("private fun encodeLeaf("))
+        assertTrue(source.contains("private fun decodeLeaf("))
+        compileGenerated(generated.outputFile, File(root, "classes"))
+    }
+
+    @Test
+    fun resolvesDependenciesThroughProviderUsesAndReexports() = withGeneratorDirectory { root ->
+        val wit = File(root, "wit").apply { mkdirs() }
+        File(wit, "world.wit").writeText(
+            """
+            package sample:provider-use@1.0.0;
+            interface common { record leaf { value: u8, } }
+            interface types {
+              use common.{leaf};
+              record node { children: option<list<leaf>>, }
+            }
+            interface forwarded { use types.{node}; }
+            interface api {
+              use forwarded.{node};
+              echo: func(input: node) -> node;
+            }
+            world plugin { export api; }
+            """.trimIndent(),
+        )
+        val generated = KotlinHostBindingsGenerator.generate(
+            KotlinHostBindingsRequest(wit, File(root, "generated"), "plugin", "generated.provider"),
+        )
+        assertTrue(generated.outputFile.readText().contains("val children: List<Leaf>?"))
+        compileGenerated(generated.outputFile, File(root, "classes"))
+    }
+
+    @Test
+    fun rejectsUnresolvedDependenciesInsteadOfUsingUnrelatedTypes() = withGeneratorDirectory { root ->
+        val wit = File(root, "wit").apply { mkdirs() }
+        File(wit, "world.wit").writeText(
+            """
+            package sample:unresolved@1.0.0;
+            interface unrelated { record leaf { value: u32, } }
+            interface types { record node { child: leaf, } }
+            interface api {
+              use types.{node};
+              echo: func(input: node) -> node;
+            }
+            world plugin { export api; }
+            """.trimIndent(),
+        )
+        val failure = assertFailsWith<WitParseException> {
+            KotlinHostBindingsGenerator.generate(
+                KotlinHostBindingsRequest(wit, File(root, "generated"), "plugin", "generated.unresolved"),
+            )
+        }
+        assertTrue(failure.message.orEmpty().contains("Type 'leaf' was not declared or imported by interface 'types'"))
+    }
+
+    @Test
+    fun rejectsConflictingOwnersOfFlattenedDependencies() = withGeneratorDirectory { root ->
+        val wit = File(root, "wit").apply { mkdirs() }
+        File(wit, "world.wit").writeText(
+            """
+            package sample:conflicting@1.0.0;
+            interface types {
+              record leaf { value: u8, }
+              record node { child: leaf, }
+            }
+            interface api {
+              record leaf { value: u32, }
+              use types.{node};
+              echo: func(input: node) -> node;
+            }
+            world plugin { export api; }
+            """.trimIndent(),
+        )
+        val failure = assertFailsWith<WitParseException> {
+            KotlinHostBindingsGenerator.generate(
+                KotlinHostBindingsRequest(wit, File(root, "generated"), "plugin", "generated.conflicting"),
+            )
+        }
+        assertTrue(failure.message.orEmpty().contains("cannot flatten duplicate type 'leaf'"))
+    }
+
+    @Test
+    fun rejectsCyclicUseReferences() = withGeneratorDirectory { root ->
+        val wit = File(root, "wit").apply { mkdirs() }
+        File(wit, "world.wit").writeText(
+            """
+            package sample:cyclic@1.0.0;
+            interface first { use second.{node}; }
+            interface second { use first.{node}; }
+            interface api { use first.{node}; }
+            world plugin { export api; }
+            """.trimIndent(),
+        )
+        val failure = assertFailsWith<WitParseException> {
+            KotlinHostBindingsGenerator.generate(
+                KotlinHostBindingsRequest(wit, File(root, "generated"), "plugin", "generated.cyclic"),
+            )
+        }
+        assertTrue(failure.message.orEmpty().contains("Cyclic 'use' reference"))
+    }
+
+    @Test
     fun renamesParameterThatShadowsTheComponentInstance() = withGeneratorDirectory { root ->
         val wit = File(root, "wit").apply { mkdirs() }
         File(wit, "world.wit").writeText(
@@ -374,6 +497,80 @@ class KotlinHostBindingsGeneratorTest {
         val reencoded = encode.invoke(receiver, decoded) as WasmlineComponentValue.RecordValue
         assertEquals(someNone, reencoded.fields.single().value)
         loader.close()
+    }
+
+    @Test
+    fun compositeOptionsKeepTheMissingInnerValue() = withGeneratorDirectory { root ->
+        val none = WasmlineComponentValue.OptionValue(null)
+        val some = WasmlineComponentValue.OptionValue(WasmlineComponentValue.U8(7u))
+        val byte = WasmlineComponentValue.U8(3u)
+        val scenarios = listOf(
+            Triple(
+                "pair",
+                "option<tuple<option<u8>, u8>>",
+                listOf(
+                    WasmlineComponentValue.TupleValue(listOf(none, byte)),
+                    WasmlineComponentValue.TupleValue(listOf(some, byte)),
+                ),
+            ),
+            Triple(
+                "triple",
+                "option<tuple<option<u8>, u8, option<u8>>>",
+                listOf(
+                    WasmlineComponentValue.TupleValue(listOf(none, byte, some)),
+                    WasmlineComponentValue.TupleValue(listOf(some, byte, none)),
+                ),
+            ),
+            Triple(
+                "result",
+                "option<result<option<u8>, option<u8>>>",
+                listOf(
+                    WasmlineComponentValue.ResultValue(true, none),
+                    WasmlineComponentValue.ResultValue(false, none),
+                    WasmlineComponentValue.ResultValue(true, some),
+                    WasmlineComponentValue.ResultValue(false, some),
+                ),
+            ),
+        )
+        scenarios.forEach { (name, type, payloads) ->
+            val directory = File(root, name).apply { mkdirs() }
+            val wit = File(directory, "wit").apply { mkdirs() }
+            File(wit, "world.wit").writeText(
+                """
+                package sample:$name@1.0.0;
+                interface api {
+                  record wrapped { value: $type, }
+                  echo: func(input: wrapped) -> wrapped;
+                  direct: func(input: $type) -> $type;
+                }
+                world plugin { import api; export api; }
+                """.trimIndent(),
+            )
+            val generated = KotlinHostBindingsGenerator.generate(
+                KotlinHostBindingsRequest(wit, File(directory, "generated"), "plugin", "generated.$name"),
+            )
+            val source = generated.outputFile.readText()
+            assertTrue(source.contains("WasmlineWitOption<UByte>"))
+            assertTrue(source.contains("val Api: WasmlineComponentExportBinding<ApiClient>"))
+            assertTrue(source.contains("interface ApiHost {"))
+            assertTrue(source.contains("val ApiImport: WasmlineComponentImportBindingFactory<ApiHost>"))
+            val classes = File(directory, "classes")
+            compileGenerated(generated.outputFile, classes)
+            val runtimeJar = File(WasmlineComponentContract::class.java.protectionDomain.codeSource.location.toURI())
+            val stdlibJar = File(Unit::class.java.protectionDomain.codeSource.location.toURI())
+            URLClassLoader(arrayOf(classes.toURI().toURL(), runtimeJar.toURI().toURL(), stdlibJar.toURI().toURL())).use { loader ->
+                val worldClass = loader.loadClass("generated.$name.PluginWorld")
+                val receiver = worldClass.getField("INSTANCE").get(null)
+                val decode = worldClass.declaredMethods.single { it.name == "decodeWrapped" }.apply { isAccessible = true }
+                val encode = worldClass.declaredMethods.single { it.name == "encodeWrapped" }.apply { isAccessible = true }
+                val values = listOf(none) + payloads.map { WasmlineComponentValue.OptionValue(it) }
+                values.forEach { value ->
+                    val input = WasmlineComponentValue.RecordValue(listOf(WasmlineComponentValue.RecordField("value", value)))
+                    val decoded = decode.invoke(receiver, input)
+                    assertEquals(input, encode.invoke(receiver, decoded))
+                }
+            }
+        }
     }
 
     @Test

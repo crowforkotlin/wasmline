@@ -190,6 +190,11 @@ typedef char* (*OutboundCallback)(const char* key,
 /** Registers the outbound callback for an artifact. */
 void wasmline_set_outbound_handler(const char* key, const char* codec, OutboundCallback callback);
 
+/** Registers the outbound callback, returning false if the session rejects
+ * rebinding. */
+bool wasmline_try_set_outbound_handler(const char* key, const char* codec,
+                                       OutboundCallback callback);
+
 /** Defines the callback signature for typed Component host imports. */
 typedef char* (*ComponentHostCallback)(const char* key,
                                        size_t keyLen,

@@ -35,7 +35,7 @@ namespace wasmline {
         std::shared_ptr<Session> getOrCreate(const std::string& artifactKey);
 
         /** Installs an outbound handler on the artifact session. */
-        void setOutboundHandler(const std::string& artifactKey, std::unique_ptr<OutboundHandler> handler);
+        bool setOutboundHandler(const std::string& artifactKey, std::unique_ptr<OutboundHandler> handler);
 
         /** Detaches the session associated with an artifact. */
         std::vector<std::shared_ptr<Session>> detachArtifact(const std::string& artifactKey);
