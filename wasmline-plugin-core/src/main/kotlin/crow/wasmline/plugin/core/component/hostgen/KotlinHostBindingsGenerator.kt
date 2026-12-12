@@ -63,28 +63,105 @@ private class KotlinEmitter(
 ) {
     private val types = linkedMapOf<String, WitTypeDefinition>()
     private val typeOwners = linkedMapOf<String, String>()
+    private val collectedDependencies = mutableSetOf<Pair<String, String>>()
     private val worldObject = "${world.name.upperCamel()}World"
 
     init {
         interfaces.forEach(::collectInterfaceTypes)
-        // `use` brings types into an interface without importing the owning
-        // interface into the world, so resolve those references as well.
+        // Resolve each definition in its declaring interface, including the
+        // dependencies of types imported through `use`.
         interfaces.forEach { interfaceDefinition ->
+            interfaceDefinition.types.forEach { collectType(interfaceDefinition, it.name) }
             interfaceDefinition.uses.forEach { use ->
-                val provider = witPackage.interfaces[use.interfaceName]
-                    ?: throw WitParseException(
-                        "Interface '${use.interfaceName}' referenced by 'use' was not found in WIT package '${witPackage.packageId}'.",
-                    )
-                use.names.forEach { name ->
-                    val definition = provider.types.firstOrNull { it.name == name }
-                        ?: throw WitParseException(
-                            "Type '$name' referenced by 'use ${use.interfaceName}' was not declared by that interface.",
-                        )
-                    if (types.putIfAbsent(definition.name, definition) == null) {
-                        typeOwners[definition.name] = provider.name
-                    }
-                }
+                val provider = useInterface(use.interfaceName)
+                use.names.forEach { collectType(provider, it) }
             }
+            interfaceDefinition.functions.forEach { collectFunctionTypes(interfaceDefinition, it) }
+        }
+    }
+
+    private fun useInterface(name: String): WitInterface = witPackage.interfaces[name]
+        ?: throw WitParseException(
+            "Interface '$name' referenced by 'use' was not found in WIT package '${witPackage.packageId}'.",
+        )
+
+    private fun resolveType(
+        owner: WitInterface,
+        name: String,
+        visiting: MutableSet<Pair<String, String>> = mutableSetOf(),
+    ): Pair<WitInterface, WitTypeDefinition> {
+        val reference = owner.name to name
+        if (!visiting.add(reference)) {
+            throw WitParseException("Cyclic 'use' reference to type '$name' in interface '${owner.name}'.")
+        }
+        try {
+            val local = owner.types.filter { it.name == name }
+            val imports = owner.uses.filter { name in it.names }
+            if (local.size + imports.size > 1) {
+                throw WitParseException("Ambiguous type '$name' in interface '${owner.name}'.")
+            }
+            local.singleOrNull()?.let { return owner to it }
+            val imported = imports.singleOrNull()
+                ?: throw WitParseException("Type '$name' was not declared or imported by interface '${owner.name}'.")
+            return resolveType(useInterface(imported.interfaceName), name, visiting)
+        } finally {
+            visiting.remove(reference)
+        }
+    }
+
+    private fun collectType(owner: WitInterface, name: String) {
+        val (provider, definition) = resolveType(owner, name)
+        val existing = types[definition.name]
+        if (existing != null && typeOwners[definition.name] != provider.name) {
+            throw WitParseException(
+                "Host WIT generator cannot flatten duplicate type '${definition.name}' in world '${world.name}'.",
+            )
+        }
+        types[definition.name] = definition
+        typeOwners[definition.name] = provider.name
+        if (!collectedDependencies.add(provider.name to definition.name)) return
+
+        when (definition) {
+            is WitTypeDefinition.Record -> definition.fields.forEach { collectTypeDependencies(provider, it.type) }
+
+            is WitTypeDefinition.Variant -> definition.cases.forEach { it.type?.let { type -> collectTypeDependencies(provider, type) } }
+
+            is WitTypeDefinition.Alias -> collectTypeDependencies(provider, definition.type)
+
+            is WitTypeDefinition.Resource -> {
+                definition.constructor?.let { collectFunctionTypes(provider, it) }
+                definition.methods.forEach { collectFunctionTypes(provider, it) }
+            }
+
+            is WitTypeDefinition.Enum, is WitTypeDefinition.Flags -> Unit
+        }
+    }
+
+    private fun collectFunctionTypes(owner: WitInterface, function: WitFunction) {
+        function.parameters.forEach { collectTypeDependencies(owner, it.type) }
+        function.result?.let { collectTypeDependencies(owner, it) }
+    }
+
+    private fun collectTypeDependencies(owner: WitInterface, type: WitType) {
+        when (type) {
+            is WitType.Named -> collectType(owner, type.name)
+
+            is WitType.ListType -> collectTypeDependencies(owner, type.element)
+
+            is WitType.Option -> collectTypeDependencies(owner, type.value)
+
+            is WitType.Tuple -> type.values.forEach { collectTypeDependencies(owner, it) }
+
+            is WitType.Result -> {
+                type.ok?.let { collectTypeDependencies(owner, it) }
+                type.error?.let { collectTypeDependencies(owner, it) }
+            }
+
+            is WitType.Own -> collectType(owner, type.resource)
+
+            is WitType.Borrow -> collectType(owner, type.resource)
+
+            is WitType.Primitive, WitType.UnitType -> Unit
         }
     }
 
@@ -828,17 +905,19 @@ private class KotlinEmitter(
         }
 
         is WitType.Tuple -> {
-            val values = type.values.mapIndexed { index, child -> encodeExpression(child, tupleAccess(value, index, type.values.size)) }
+            val values = type.values.mapIndexed { index, child ->
+                encodeExpression(child, tupleAccess(value, index, type.values.size), nested)
+            }
             "WasmlineComponentValue.TupleValue(listOf(${values.joinToString()}))"
         }
 
         is WitType.Result ->
             "when ($value) { " +
                 "is WasmlineWitResult.Ok -> WasmlineComponentValue.ResultValue(true, ${type.ok?.let {
-                    encodeExpression(it, "$value.value")
+                    encodeExpression(it, "$value.value", nested)
                 } ?: "null"}); " +
                 "is WasmlineWitResult.Err -> WasmlineComponentValue.ResultValue(false, ${type.error?.let {
-                    encodeExpression(it, "$value.error")
+                    encodeExpression(it, "$value.error", nested)
                 } ?: "null"}) }"
 
         is WitType.Own -> "$value.transferToComponent()"
@@ -909,17 +988,20 @@ private class KotlinEmitter(
                     type.values[0],
                     "$tupleVar[0]",
                     instance,
-                )}, ${decodeExpression(type.values[1], "$tupleVar[1]", instance)})"
+                    nested,
+                )}, ${decodeExpression(type.values[1], "$tupleVar[1]", instance, nested)})"
 
                 3 -> "Triple(${decodeExpression(
                     type.values[0],
                     "$tupleVar[0]",
                     instance,
+                    nested,
                 )}, ${decodeExpression(
                     type.values[1],
                     "$tupleVar[1]",
                     instance,
-                )}, ${decodeExpression(type.values[2], "$tupleVar[2]", instance)})"
+                    nested,
+                )}, ${decodeExpression(type.values[2], "$tupleVar[2]", instance, nested)})"
 
                 else -> throw UnsupportedWitFeatureException(
                     "Host WIT generator supports tuples with two or three elements, found ${type.values.size}.",
@@ -936,6 +1018,7 @@ private class KotlinEmitter(
                     it,
                     "requireNotNull(decoded.value) { \"Result ok payload is missing.\" }",
                     instance,
+                    nested,
                 )})"
             } ?: "run { require(decoded.value == null) { \"Unit result ok must not have a payload.\" }; WasmlineWitResult.Ok(Unit) }"
             val error = type.error?.let {
@@ -943,6 +1026,7 @@ private class KotlinEmitter(
                     it,
                     "requireNotNull(decoded.value) { \"Result error payload is missing.\" }",
                     instance,
+                    nested,
                 )})"
             } ?: "run { require(decoded.value == null) { \"Unit result error must not have a payload.\" }; WasmlineWitResult.Err(Unit) }"
             "run { val decoded = $resultExpression; if (decoded.isOk) $ok else $error }"

@@ -130,10 +130,10 @@ namespace wasmline {
         return session->invoke(exportName, arguments);
     }
 
-    void ComponentSessionRegistry::setOutboundHandler(const std::string& artifactKey, std::string codec,
+    bool ComponentSessionRegistry::setOutboundHandler(const std::string& artifactKey, std::string codec,
                                                       std::unique_ptr<OutboundHandler> handler) {
         const auto session = getOrCreate(artifactKey);
-        if (session) session->setOutboundHandler(std::move(handler), std::move(codec));
+        return session && session->setOutboundHandler(std::move(handler), std::move(codec));
     }
 
     bool ComponentSessionRegistry::setHostHandler(const std::string& artifactKey, std::unique_ptr<ComponentHostHandler> handler) {
@@ -147,8 +147,7 @@ namespace wasmline {
                     if (const auto cached = implicitSessions_.find(artifactKey); cached != implicitSessions_.end()) {
                         session = cached->second;
                         lock.unlock();
-                        session->setComponentHostHandler(std::move(handler));
-                        return true;
+                        return session->setComponentHostHandler(std::move(handler));
                     }
                     const auto pending = pendingImplicitSessions_.find(artifactKey);
                     if (pending == pendingImplicitSessions_.end()) break;
@@ -165,8 +164,8 @@ namespace wasmline {
             if (const auto cached = implicitSessions_.find(artifactKey); cached != implicitSessions_.end()) {
                 session = cached->second;
                 lock.unlock();
-                session->setComponentHostHandler(std::move(handler));
-                return true;
+                lifecycleLock.unlock();
+                return session->setComponentHostHandler(std::move(handler));
             }
             if (pendingImplicitSessions_.find(artifactKey) != pendingImplicitSessions_.end()) {
                 lock.unlock();
@@ -179,7 +178,7 @@ namespace wasmline {
                 LOGE("[Wasmtime] ComponentSessionRegistry --> Cannot install host handler for %s", artifactKey.c_str());
                 return false;
             }
-            session->setComponentHostHandler(std::move(handler));
+            if (!session->setComponentHostHandler(std::move(handler))) return false;
             pendingImplicitSessions_.emplace(artifactKey, PendingSession{session, std::this_thread::get_id()});
             break;
         }
@@ -220,7 +219,7 @@ namespace wasmline {
             if (explicitSessions_.count(instanceKey) || pendingExplicitSessions_.count(instanceKey)) return false;
             session = create(artifactKey, instanceKey);
             if (!session) return false;
-            session->setComponentHostHandler(std::move(handler));
+            if (!session->setComponentHostHandler(std::move(handler))) return false;
             pendingExplicitSessions_.emplace(instanceKey, PendingSession{session, std::this_thread::get_id()});
         }
 

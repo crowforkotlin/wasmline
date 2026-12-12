@@ -41,7 +41,7 @@ namespace wasmline {
         InvocationResult invoke(const std::string& artifactKey, std::string_view exportName, const std::vector<ComponentValue>& arguments);
 
         /** Installs a Wasmline Service host handler on an implicit session. */
-        void setOutboundHandler(const std::string& artifactKey, std::string codec, std::unique_ptr<OutboundHandler> handler);
+        bool setOutboundHandler(const std::string& artifactKey, std::string codec, std::unique_ptr<OutboundHandler> handler);
 
         /** Installs a typed Component host handler on an implicit session. */
         bool setHostHandler(const std::string& artifactKey, std::unique_ptr<ComponentHostHandler> handler);

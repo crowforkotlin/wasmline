@@ -35,7 +35,9 @@ actual class Wasmline internal actual constructor(
 
     internal actual fun setOutbound(dispatcher: WasmlineHostDispatcher) {
         check(!lifecycle.isClosed) { "Wasmline handle is closed." }
-        JniWasmlineBindings.setOutboundHandler(moduleKey, config.serialization.factoryId, dispatcher)
+        check(JniWasmlineBindings.setOutboundHandler(moduleKey, config.serialization.factoryId, dispatcher)) {
+            "Failed to install the outbound host dispatcher for '$moduleKey'."
+        }
     }
 
     internal actual fun setComponentHostDispatcher(dispatcher: WasmlineComponentHostDispatcher) {

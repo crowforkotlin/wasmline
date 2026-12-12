@@ -723,22 +723,32 @@ Java_crow_wasmline_JniWasmlineBindings_nativeCreateComponentHostResource(
                {wasmline::ComponentValue::resource(std::move(reference))}));
 }
 
-JNIEXPORT void JNICALL
-Java_crow_wasmline_JniWasmlineBindings_nativeSetOutboundHandler(
+JNIEXPORT jboolean JNICALL
+Java_crow_wasmline_JniWasmlineBindings_nativeTrySetOutboundHandler(
     JNIEnv *env, jclass thiz, jstring keyStr, jstring codecStr,
     jobject jDispatcher) {
   if (!keyStr || !codecStr || !jDispatcher)
-    return;
+    return JNI_FALSE;
   const JniUtf8String keyUtf8(env, keyStr);
   const char *key = keyUtf8.cString();
   const JniUtf8String codecUtf8(env, codecStr);
   const char *codec = codecUtf8.cString();
   if (!key || !codec)
-    return;
+    return JNI_FALSE;
   auto handler = std::make_unique<JniHostHandler>(env, jDispatcher);
   if (!handler->isValid())
-    return;
-  wasmline::Api::setOutboundHandler(key, codec, std::move(handler));
+    return JNI_FALSE;
+  return wasmline::Api::setOutboundHandler(key, codec, std::move(handler))
+             ? JNI_TRUE
+             : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
+Java_crow_wasmline_JniWasmlineBindings_nativeSetOutboundHandler(
+    JNIEnv *env, jclass thiz, jstring keyStr, jstring codecStr,
+    jobject jDispatcher) {
+  (void)Java_crow_wasmline_JniWasmlineBindings_nativeTrySetOutboundHandler(
+      env, thiz, keyStr, codecStr, jDispatcher);
 }
 
 JNIEXPORT jboolean JNICALL

@@ -593,15 +593,20 @@ void wasmline_free_memory(char *str) {
     std::free(str);
 }
 
-void wasmline_set_outbound_handler(const char *key, const char *codec,
-                                   OutboundCallback callback) {
+bool wasmline_try_set_outbound_handler(const char *key, const char *codec,
+                                       OutboundCallback callback) {
   if (!key)
-    return;
+    return false;
   std::unique_ptr<OutboundHandler> handler(
       new NativeOutboundHandler(key, callback));
-  Api::setOutboundHandler(std::string(key),
-                          codec ? std::string(codec) : std::string(),
-                          std::move(handler));
+  return Api::setOutboundHandler(std::string(key),
+                                 codec ? std::string(codec) : std::string(),
+                                 std::move(handler));
+}
+
+void wasmline_set_outbound_handler(const char *key, const char *codec,
+                                   OutboundCallback callback) {
+  (void)wasmline_try_set_outbound_handler(key, codec, callback);
 }
 
 bool wasmline_set_component_host_handler(const char *key,

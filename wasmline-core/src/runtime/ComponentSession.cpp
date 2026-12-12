@@ -1209,15 +1209,33 @@ namespace wasmline {
         return true;
     }
 
-    void ComponentSession::setOutboundHandler(std::unique_ptr<OutboundHandler> handler, std::string codec) {
-        std::lock_guard<std::mutex> lock(mutex_);
+    bool ComponentSession::setOutboundHandler(std::unique_ptr<OutboundHandler> handler, std::string codec) {
+        if (std::find(activeComponentSessions.begin(), activeComponentSessions.end(), this) != activeComponentSessions.end()) {
+            return false;
+        }
+        std::unique_lock<std::mutex> lock(mutex_, std::defer_lock);
+        if (activeComponentSessions.empty()) {
+            lock.lock();
+        } else if (!lock.try_lock()) {
+            return false;
+        }
         outboundHandler_ = std::move(handler);
         codec_ = std::move(codec);
+        return true;
     }
 
-    void ComponentSession::setComponentHostHandler(std::unique_ptr<ComponentHostHandler> handler) {
-        std::lock_guard<std::mutex> lock(mutex_);
+    bool ComponentSession::setComponentHostHandler(std::unique_ptr<ComponentHostHandler> handler) {
+        if (std::find(activeComponentSessions.begin(), activeComponentSessions.end(), this) != activeComponentSessions.end()) {
+            return false;
+        }
+        std::unique_lock<std::mutex> lock(mutex_, std::defer_lock);
+        if (activeComponentSessions.empty()) {
+            lock.lock();
+        } else if (!lock.try_lock()) {
+            return false;
+        }
         componentHostHandler_ = std::move(handler);
+        return true;
     }
 
     struct ComponentSession::ComponentHostBinding {

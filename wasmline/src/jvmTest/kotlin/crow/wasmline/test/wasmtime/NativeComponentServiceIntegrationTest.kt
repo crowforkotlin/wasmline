@@ -114,6 +114,37 @@ class NativeComponentServiceIntegrationTest {
     }
 
     @Test
+    fun callbackRebindingIsRejectedAndKeepsTheOriginalServiceHandler() {
+        val artifact = copyFixture()
+        val handle = loadComponent(artifact)
+        try {
+            var callbacks = 0
+            val replacement = WasmlineHostDispatcher { _, _ -> WasmlineResponseCodec.encodeSuccess(byteArrayOf(9)) }
+            handle.setOutbound(
+                WasmlineHostDispatcher { _, payload ->
+                    assertFailsWith<IllegalStateException> { handle.setOutbound(replacement) }
+                    callbacks++
+                    WasmlineResponseCodec.encodeSuccess(payload)
+                },
+            )
+            val request = byteArrayOf(4, 5, 6)
+
+            repeat(2) {
+                val result = assertIs<WasmlineCallResult.Success<ByteArray>>(handle.callResult(ACTION_CALLBACK, request))
+                assertContentEquals(request, result.value)
+            }
+            assertEquals(2, callbacks)
+            handle.setOutbound(replacement)
+            val result = assertIs<WasmlineCallResult.Success<ByteArray>>(handle.callResult(ACTION_CALLBACK, request))
+            assertContentEquals(byteArrayOf(9), result.value)
+        } finally {
+            handle.close()
+            WasmlineRuntime.shutdown()
+            artifact.delete()
+        }
+    }
+
+    @Test
     fun callbackCanInvokeAnotherComponentSession() {
         val outerArtifact = copyFixture()
         val nestedArtifact = copyFixture()

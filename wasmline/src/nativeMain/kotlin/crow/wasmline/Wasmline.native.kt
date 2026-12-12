@@ -46,15 +46,23 @@ actual class Wasmline internal actual constructor(
 
     internal actual fun setOutbound(dispatcher: WasmlineHostDispatcher) {
         check(!lifecycle.isClosed) { "Wasmline handle is closed." }
-        WasmlineCallbackRegistry.register(moduleKey, dispatcher)
-        wasmline_set_outbound_handler(moduleKey, config.serialization.factoryId, staticCFunction(::nativeStaticOutboundCallback))
+        val previous = WasmlineCallbackRegistry.register(moduleKey, dispatcher)
+        if (!wasmline_try_set_outbound_handler(
+                moduleKey,
+                config.serialization.factoryId,
+                staticCFunction(::nativeStaticOutboundCallback),
+            )
+        ) {
+            WasmlineCallbackRegistry.restore(moduleKey, dispatcher, previous)
+            throw IllegalStateException("Failed to install the outbound host dispatcher for '$moduleKey'.")
+        }
     }
 
     internal actual fun setComponentHostDispatcher(dispatcher: WasmlineComponentHostDispatcher) {
         check(!lifecycle.isClosed) { "Wasmline handle is closed." }
-        WasmlineComponentHostCallbackRegistry.register(moduleKey, dispatcher)
+        val previous = WasmlineComponentHostCallbackRegistry.register(moduleKey, dispatcher)
         if (!wasmline_set_component_host_handler(moduleKey, staticCFunction(::nativeStaticComponentHostCallback))) {
-            WasmlineComponentHostCallbackRegistry.unregister(moduleKey)
+            WasmlineComponentHostCallbackRegistry.restore(moduleKey, dispatcher, previous)
             throw IllegalStateException("Failed to install the typed Component host dispatcher for '$moduleKey'.")
         }
     }
@@ -385,9 +393,14 @@ private object WasmlineCallbackRegistry {
     private val dispatchers = mutableMapOf<String, WasmlineHostDispatcher>()
     private val lock = WasmlineRuntimeLock()
 
-    fun register(key: String, dispatcher: WasmlineHostDispatcher) {
+    fun register(key: String, dispatcher: WasmlineHostDispatcher): WasmlineHostDispatcher? =
+        lock.withLock { dispatchers.put(key, dispatcher) }
+
+    fun restore(key: String, rejected: WasmlineHostDispatcher, previous: WasmlineHostDispatcher?) {
         lock.withLock {
-            dispatchers[key] = dispatcher
+            if (dispatchers[key] === rejected) {
+                if (previous == null) dispatchers.remove(key) else dispatchers[key] = previous
+            }
         }
     }
 
@@ -410,9 +423,14 @@ internal object WasmlineComponentHostCallbackRegistry {
     private val dispatchers = mutableMapOf<String, WasmlineComponentHostDispatcher>()
     private val lock = WasmlineRuntimeLock()
 
-    fun register(key: String, dispatcher: WasmlineComponentHostDispatcher) {
+    fun register(key: String, dispatcher: WasmlineComponentHostDispatcher): WasmlineComponentHostDispatcher? =
+        lock.withLock { dispatchers.put(key, dispatcher) }
+
+    fun restore(key: String, rejected: WasmlineComponentHostDispatcher, previous: WasmlineComponentHostDispatcher?) {
         lock.withLock {
-            dispatchers[key] = dispatcher
+            if (dispatchers[key] === rejected) {
+                if (previous == null) dispatchers.remove(key) else dispatchers[key] = previous
+            }
         }
     }
 

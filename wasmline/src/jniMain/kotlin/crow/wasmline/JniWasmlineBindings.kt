@@ -28,7 +28,7 @@ internal object JniWasmlineBindings {
     private external fun nativeReleaseModule(key: String)
 
     @JvmStatic
-    private external fun nativeSetOutboundHandler(key: String, codec: String, dispatcher: WasmlineHostDispatcher)
+    private external fun nativeTrySetOutboundHandler(key: String, codec: String, dispatcher: WasmlineHostDispatcher): Boolean
 
     @JvmStatic
     private external fun nativeSetComponentHostHandler(key: String, dispatcher: WasmlineComponentHostDispatcher): Boolean
@@ -140,8 +140,8 @@ internal object JniWasmlineBindings {
 
     fun releaseModule(key: String) = nativeReleaseModule(key)
 
-    fun setOutboundHandler(key: String, codec: String, dispatcher: WasmlineHostDispatcher) =
-        nativeSetOutboundHandler(key, codec, dispatcher)
+    fun setOutboundHandler(key: String, codec: String, dispatcher: WasmlineHostDispatcher): Boolean =
+        nativeTrySetOutboundHandler(key, codec, dispatcher)
 
     fun setComponentHostHandler(key: String, dispatcher: WasmlineComponentHostDispatcher): Boolean =
         nativeSetComponentHostHandler(key, dispatcher)

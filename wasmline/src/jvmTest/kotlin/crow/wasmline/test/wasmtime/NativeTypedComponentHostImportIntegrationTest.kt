@@ -101,6 +101,44 @@ class NativeTypedComponentHostImportIntegrationTest {
     }
 
     @Test
+    fun callbackRebindingIsRejectedAndKeepsTheOriginalTypedHandler() {
+        val artifact = copyFixture()
+        try {
+            val handle = loadComponent(artifact)
+            try {
+                val replacement = typedHostRegistry(100)
+                var callbacks = 0
+                val functionId = WasmlineComponentFunctionId.of(WasmlineComponentInterfaceId.of("example:host/api"), "increment")
+                val original = WasmlineComponentHostRegistry.builder()
+                    .register(
+                        functionId,
+                        WasmlineComponentHostAdapter { arguments ->
+                            val failure = assertFailsWith<IllegalStateException> { handle.bindComponentHost(replacement) }
+                            assertContains(failure.message.orEmpty(), "Failed to install the typed Component host dispatcher")
+                            callbacks++
+                            val value = assertIs<WasmlineComponentValue.S32>(arguments.single()).value
+                            WasmlineCallResult.Success(listOf(WasmlineComponentValue.S32(value + 1)))
+                        },
+                    )
+                    .build()
+                handle.bindComponentHost(original)
+                val arguments = listOf(WasmlineComponentValue.S32(41))
+
+                assertEquals(42, handle.invokeComponentResult("run", arguments).singleS32())
+                assertEquals(42, handle.invokeComponentResult("run", arguments).singleS32())
+                assertEquals(2, callbacks)
+                handle.bindComponentHost(replacement)
+                assertEquals(141, handle.invokeComponentResult("run", arguments).singleS32())
+            } finally {
+                handle.close()
+            }
+        } finally {
+            WasmlineRuntime.shutdown()
+            artifact.delete()
+        }
+    }
+
+    @Test
     fun identicalComponentArtifactsKeepBindingsAndCloseIndependent() {
         val artifact = copyFixture()
         try {
