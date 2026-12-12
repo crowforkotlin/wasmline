@@ -448,8 +448,8 @@ private class KotlinEmitter(
     }
 
     private fun emitImport(out: StringBuilder, interfaceDefinition: WitInterface) {
-        val implementationName = interfaceDefinition.name.upperCamel()
-        val bindingName = "${implementationName}Import"
+        val implementationName = importImplementationName(interfaceDefinition)
+        val bindingName = "${interfaceDefinition.name.upperCamel()}Import"
         out.appendLine("    interface $implementationName {")
         interfaceDefinition.types.filterIsInstance<WitTypeDefinition.Resource>().forEach { resource ->
             out.appendLine("        interface ${resource.name.upperCamel()} {")
@@ -518,7 +518,7 @@ private class KotlinEmitter(
             val arguments = method.parameters.mapIndexed { index, field ->
                 decodeExpression(field.type, "arguments[$index]")
             }.joinToString()
-            val resourceType = "$worldObject.${owner.name.upperCamel()}.${resource.name.upperCamel()}"
+            val resourceType = "$worldObject.${importImplementationName(owner)}.${resource.name.upperCamel()}"
             val methodName = method.name.lowerCamel().identifier()
             val call = "(resource as $resourceType).$methodName($arguments)"
             if (method.result == null) {
@@ -533,7 +533,7 @@ private class KotlinEmitter(
         }
         out.appendLine("                    ), drop = { resource ->")
         out.appendLine(
-            "                        (resource as $worldObject.${owner.name.upperCamel()}.${resource.name.upperCamel()}).close()",
+            "                        (resource as $worldObject.${importImplementationName(owner)}.${resource.name.upperCamel()}).close()",
         )
         out.appendLine("                    }),")
         out.appendLine("                )")
@@ -1101,6 +1101,12 @@ private class KotlinEmitter(
 
     private fun importedResourceIdName(owner: WitInterface, resource: WitTypeDefinition.Resource): String =
         "${owner.name.lowerCamel()}${resource.name.upperCamel()}ResourceId"
+
+    private fun importImplementationName(owner: WitInterface): String {
+        val name = owner.name.upperCamel()
+        // Preserve import-only names; exported binding properties already occupy this name in shared worlds.
+        return if (owner.name in world.exports) "${name}Host" else name
+    }
 
     private fun requireInterface(name: String): WitInterface = requireNotNull(witPackage.interfaces[name])
 

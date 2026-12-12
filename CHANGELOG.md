@@ -7,6 +7,8 @@
 - #85 Include named dependencies of `use`-imported types and resolve them in
   their declaring interfaces. Reject unresolved or conflicting type names.
 - #86 Preserve nested options in tuple and result encoders and decoders.
+- Avoid generated name collisions when a world imports and exports the same
+  interface. Preserve existing import-only interface and binding names.
 
 ### Core. Component handlers
 

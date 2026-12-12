@@ -549,7 +549,11 @@ class KotlinHostBindingsGeneratorTest {
             val generated = KotlinHostBindingsGenerator.generate(
                 KotlinHostBindingsRequest(wit, File(directory, "generated"), "plugin", "generated.$name"),
             )
-            assertTrue(generated.outputFile.readText().contains("WasmlineWitOption<UByte>"))
+            val source = generated.outputFile.readText()
+            assertTrue(source.contains("WasmlineWitOption<UByte>"))
+            assertTrue(source.contains("val Api: WasmlineComponentExportBinding<ApiClient>"))
+            assertTrue(source.contains("interface ApiHost {"))
+            assertTrue(source.contains("val ApiImport: WasmlineComponentImportBindingFactory<ApiHost>"))
             val classes = File(directory, "classes")
             compileGenerated(generated.outputFile, classes)
             val runtimeJar = File(WasmlineComponentContract::class.java.protectionDomain.codeSource.location.toURI())
