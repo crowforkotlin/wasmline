@@ -102,6 +102,9 @@ jobs:
         uses: mlugg/setup-zig@v2
         with:
           version: ${{ env.ZIG_VERSION }}
+          # Engine assets embed NativeBuildIdentity.h. Key the Zig cache by the
+          # native inputs so a cache saved for an earlier release is never reused.
+          cache-key: ${{ hashFiles('wasmline-core/**', 'wasmline/src/jniMain/native/**', 'wasmline/src/jvmMain/native/**', 'wasmline/src/nativeMain/native/**', 'wasmline/build.zig', 'wasmline/build.zig.zon', 'versions.json', 'aot-compatibility.json') }}
 
       - name: Install native build dependencies
         run: |
@@ -141,6 +144,9 @@ jobs:
 
       - name: Build JVM and Android engine assets
         run: ./scripts/wasmline jni build --engine all
+
+      - name: Verify engine assets match the release version
+        run: python3 scripts/internal/python/verify_native_release_identity.py
 
       - name: Install Rust Component target
         run: rustup target add wasm32-wasip2
