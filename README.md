@@ -280,7 +280,7 @@ pluginManagement {
 
 // build.gradle.kts
 plugins {
-    id("io.github.crowforkotlin.wasmline") version "1.0.0-beta1"
+    id("io.github.crowforkotlin.wasmline") version "1.0.0-beta3"
 }
 ```
 
@@ -294,7 +294,7 @@ engine resolve to one strict Wasmline version:
 
 ```kotlin
 dependencies {
-    implementation(platform("io.github.crowforkotlin:wasmline-bom:1.0.0-beta2"))
+    implementation(platform("io.github.crowforkotlin:wasmline-bom:1.0.0-beta3"))
     implementation("io.github.crowforkotlin:wasmline-loader")
     implementation("io.github.crowforkotlin:wasmline-network-ktor")
     implementation("io.github.crowforkotlin:wasmline-engine-cranelift")

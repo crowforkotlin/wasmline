@@ -1,25 +1,77 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-beta3
 
-### Host. WIT bindings
+Covers every change merged after `1.0.0-beta2`.
 
-- #85 Include named dependencies of `use`-imported types and resolve them in
-  their declaring interfaces. Reject unresolved or conflicting type names.
-- #86 Preserve nested options in tuple and result encoders and decoders.
-- Avoid generated name collisions when a world imports and exports the same
-  interface. Preserve existing import-only interface and binding names.
+This release hardens artifact handling and the native and web bridges, and
+fixes several build-tooling edge cases. The manifest format and AOT profiles
+are unchanged, so packages signed and AOT artifacts compiled with
+`1.0.0-beta2` remain usable.
 
-### Core. Component handlers
+Public APIs and Gradle configuration may still change before 1.0.0.
 
-- #87 Reject handler rebinding from an active Component callback instead of
-  acquiring the session mutex again. Report rejected bindings to Kotlin and
-  preserve the existing Kotlin/Native callback registry entry.
+### Loader and artifact handling
 
-### Builder. Manifest
+- Local packages and downloads are digest-verified before they are published.
+  Staging uses unique owner-only directories that are removed with the
+  artifact. (#62, #64)
+- Only manifests whose signature has been verified are cached. A cache failure
+  no longer aborts the load, and a failed download or copy cleans up its
+  transient staging. (#78)
+- Same-process AOT compiler downloads are serialized, so concurrent builds no
+  longer race for the same toolchain. (#66)
 
-- #88 Reject encoded payloads and signed envelopes above the loader's default
-  byte limits before replacing `manifest.wlm` or reporting signing success.
+### Native runtime and JNI
+
+- A Component session is retained before the lifecycle lock is released, so a
+  concurrent release cannot drop a session that is still initializing. (#63)
+- The default artifact load path is serialized, and guest responses are
+  size-bounded before they cross into Kotlin. (#65)
+- Truncated bridge records and missing responses fail closed, and failure
+  details are compared by content instead of by identity. (#69, #70)
+- JNI keys and identifiers are decoded as standard UTF-8. Typed host imports
+  release borrowed resources on every return path and check copy failures
+  before dispatch. (#81)
+- Rebinding a Component handler from inside an active callback is rejected
+  instead of deadlocking. The rejection is reported to Kotlin, and a rejected
+  native binding restores the previous callback registration. (#87)
+
+### Web runtime
+
+- The WASI `random_get` shim uses the platform CSPRNG. (#67)
+- Reserved import namespaces are rejected, and bridge memory operations, guest
+  responses, and WASI shim inputs are bounded. A fetch callback runs exactly
+  once, and JavaScript memory failures surface as checked errors. (#71, #79,
+  #80)
+- Guest traps and missing responses are encoded in the web backend instead of
+  being lost, and the artifact index no longer follows symlinked directories.
+  (#72)
+
+### Host WIT bindings
+
+- Types imported with `use` resolve their named dependencies in the interface
+  that declares them. Unresolved or conflicting names are rejected. (#85)
+- Nested `option` values keep their level through tuple and result codecs.
+  (#86)
+- A world that both imports and exports the same interface now generates a
+  distinct `ApiHost` implementation name, avoiding a collision with the
+  exported `Api` binding. Existing import-only names are unchanged.
+
+### Build, CLI, and release tooling
+
+- Manifests whose payload or signed envelope exceeds the loader's limit are
+  rejected before `manifest.wlm` is replaced or signing reports success. (#88)
+- The WIT binding output is marked before the canonical service WIT is written,
+  so repeated component-service builds and upgrades start clean. (#77)
+- A build can no longer assemble two variants, such as debug and release, into
+  the same shared package output. (#83)
+- The CLI refuses to overwrite an existing signing key unless `--force` is
+  passed, and key files remain owner-only. CLI output names reject path
+  separators. (#82)
+- Gradle tasks use injected file operations and no longer risk deleting
+  unrelated WIT output; compiler-plugin entry points are validated before use.
+- CI tokens are scoped to read-only download steps. (#68)
 
 ## 1.0.0-beta2
 
