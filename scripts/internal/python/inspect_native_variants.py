@@ -22,11 +22,18 @@ def describe(repository: Path) -> int:
             data = json.loads(module.read_text(encoding="utf-8"))
             for variant in data.get("variants", []):
                 attributes = variant.get("attributes", {})
+                if variant.get("available-at"):
+                    continue
                 if attributes.get("org.gradle.category") != "library":
                     continue
                 if attributes.get("org.jetbrains.kotlin.platform.type") != "native":
                     continue
                 files = [item["url"] for item in variant.get("files", [])]
+                # The root module redirects to target modules with available-at,
+                # and metadata variants publish only the metadata JAR; neither
+                # carries the KLIB pair the ApiElements variant publishes.
+                if any(name.endswith("-metadata.jar") for name in files):
+                    continue
                 has_cinterop = any(name.endswith("-cinterop-wasmline.klib") for name in files)
                 if not has_cinterop:
                     mismatches += 1

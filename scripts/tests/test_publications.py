@@ -23,6 +23,7 @@ from wasmline_tools.publications import (
     PublicationError,
     verify_publications,
 )
+from inspect_native_variants import describe
 
 
 class PublicationTest(unittest.TestCase):
@@ -193,6 +194,67 @@ class PublicationTest(unittest.TestCase):
             archive.writestr("default/manifest", "Archive omitted")
         with self.assertRaisesRegex(PublicationError, "does not embed"):
             verify_publications(self.repository, self.version)
+
+
+class NativeVariantInspectionTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.group = Path(self.temporary.name) / "io/github/crowforkotlin"
+        self.version = "12.3.4"
+
+    def write_module(self, module: str, variants: list) -> None:
+        directory = self.group / module / self.version
+        directory.mkdir(parents=True, exist_ok=True)
+        directory.joinpath(f"{module}-{self.version}.module").write_text(
+            json.dumps({"variants": variants}), encoding="utf-8"
+        )
+
+    def test_ignores_redirects_and_metadata_when_checking_cinterop(self) -> None:
+        target = "wasmline-engine-pulley-linuxx64"
+        attributes = {
+            "org.gradle.category": "library",
+            "org.jetbrains.kotlin.platform.type": "native",
+        }
+        self.write_module(
+            "wasmline-engine-pulley",
+            [{
+                "name": "linuxX64ApiElements-published",
+                "attributes": attributes,
+                "available-at": {"group": GROUP, "module": target, "version": self.version},
+            }],
+        )
+        self.write_module(
+            target,
+            [
+                {
+                    "name": "linuxX64ApiElements-published",
+                    "attributes": attributes,
+                    "files": [
+                        {"url": f"{target}-{self.version}.klib"},
+                        {"url": f"{target}-{self.version}-cinterop-wasmline.klib"},
+                    ],
+                },
+                {
+                    "name": "linuxX64MetadataElements-published",
+                    "attributes": attributes,
+                    "files": [{"url": f"{target}-{self.version}-metadata.jar"}],
+                },
+            ],
+        )
+        self.assertEqual(0, describe(self.group))
+
+    def test_counts_native_library_variant_without_cinterop(self) -> None:
+        module = "wasmline-engine-pulley-linuxx64"
+        self.write_module(module, [{
+            "name": "linuxX64ApiElements-published",
+            "attributes": {
+                "org.gradle.category": "library",
+                "org.jetbrains.kotlin.platform.type": "native",
+            },
+            "files": [{"url": f"{module}-{self.version}.klib"}],
+        }])
+        self.assertEqual(1, describe(self.group))
 
 
 if __name__ == "__main__":
