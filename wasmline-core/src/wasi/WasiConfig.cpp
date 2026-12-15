@@ -25,7 +25,6 @@ namespace wasmline::wasi {
 
     void configure(wasi_config_t* config, const char* logPrefix) {
         if (!config) return;
-        wasi_config_inherit_env(config);
         wasi_config_set_stdout_custom(config, writeLog, const_cast<char*>(logPrefix), nullptr);
         wasi_config_set_stderr_custom(config, writeLog, const_cast<char*>(logPrefix), nullptr);
     }

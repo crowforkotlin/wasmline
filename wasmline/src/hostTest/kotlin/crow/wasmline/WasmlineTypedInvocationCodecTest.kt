@@ -337,6 +337,61 @@ class WasmlineTypedInvocationCodecTest {
         assertEquals(WasmlineErrorCode.INVALID_PAYLOAD, result.failure.code)
     }
 
+    /** Rejects out-of-range s16, u16, and invalid Unicode scalar char values. */
+    @Test
+    fun rejectsOutOfRangeS16U16AndInvalidCharValues() {
+        fun singleU32Component(tag: Int, raw: Int): ByteArray {
+            val payload = ByteArray(4 + 1 + 4)
+            writeInt(payload, 0, 1)
+            payload[4] = tag.toByte()
+            writeInt(payload, 5, raw)
+            return payload
+        }
+
+        // Valid boundaries round-trip cleanly.
+        val validBoundaries = listOf(
+            WasmlineComponentValue.S16(Short.MIN_VALUE),
+            WasmlineComponentValue.S16(Short.MAX_VALUE),
+            WasmlineComponentValue.U16(0u),
+            WasmlineComponentValue.U16(UShort.MAX_VALUE),
+            WasmlineComponentValue.CharValue(0x0u),
+            WasmlineComponentValue.CharValue(0xD7FFu),
+            WasmlineComponentValue.CharValue(0xE000u),
+            WasmlineComponentValue.CharValue(0x10FFFFu),
+        )
+        val encoded = assertIs<WasmlineCallResult.Success<ByteArray>>(
+            WasmlineTypedInvocationCodec.encodeComponentArguments(validBoundaries),
+        )
+        val decoded = assertIs<WasmlineCallResult.Success<List<WasmlineComponentValue>>>(
+            WasmlineTypedInvocationCodec.decodeComponentArguments(encoded.value),
+        )
+        assertEquals(validBoundaries, decoded.value)
+
+        // Out-of-range S16 values.
+        for (badS16 in listOf(Short.MAX_VALUE.toInt() + 1, Short.MIN_VALUE.toInt() - 1, 0x0001_0000)) {
+            val failure = assertIs<WasmlineCallResult.Failure>(
+                WasmlineTypedInvocationCodec.decodeComponentArguments(singleU32Component(3, badS16)),
+            )
+            assertEquals(WasmlineErrorCode.INVALID_PAYLOAD, failure.failure.code)
+        }
+
+        // Out-of-range U16 values.
+        for (badU16 in listOf(UShort.MAX_VALUE.toInt() + 1, -1)) {
+            val failure = assertIs<WasmlineCallResult.Failure>(
+                WasmlineTypedInvocationCodec.decodeComponentArguments(singleU32Component(4, badU16)),
+            )
+            assertEquals(WasmlineErrorCode.INVALID_PAYLOAD, failure.failure.code)
+        }
+
+        // Invalid Unicode scalar values (surrogates and > 0x10FFFF).
+        for (badChar in listOf(0xD800, 0xDFFF, 0x110000, -1)) {
+            val failure = assertIs<WasmlineCallResult.Failure>(
+                WasmlineTypedInvocationCodec.decodeComponentArguments(singleU32Component(11, badChar)),
+            )
+            assertEquals(WasmlineErrorCode.INVALID_PAYLOAD, failure.failure.code)
+        }
+    }
+
     @Test
     fun rejectsFailedResponseWithValues() {
         val response = response(

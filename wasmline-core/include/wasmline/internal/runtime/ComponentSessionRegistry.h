@@ -90,6 +90,8 @@ namespace wasmline {
          * Author: crowforkotlin
          */
         struct PendingSession {
+            /** Source artifact key. */
+            std::string artifactKey;
             /** Session being initialized. */
             std::shared_ptr<ComponentSession> session;
             /** Thread that runs the initialization. */

@@ -74,6 +74,26 @@ class WasmlineComponentHostDispatcherTest {
     }
 
     @Test
+    fun convertsAdapterErrorsAndUnencodableResultsIntoTypedFailures() {
+        val errorDispatcher = dispatcher { throw AssertionError("adapter error") }
+        val arguments = assertIs<WasmlineCallResult.Success<ByteArray>>(
+            WasmlineTypedInvocationCodec.encodeComponentArguments(emptyList()),
+        )
+
+        val errorResponse = requireNotNull(errorDispatcher.dispatch("example:host/api", "increment", arguments.value))
+        val errorResult = assertIs<WasmlineCallResult.Failure>(WasmlineTypedInvocationCodec.decodeComponentResult(errorResponse))
+        assertEquals(WasmlineErrorCode.HANDLER_FAILED, errorResult.failure.code)
+        assertEquals("adapter error", errorResult.failure.message)
+
+        var deep: WasmlineComponentValue = WasmlineComponentValue.S32(1)
+        repeat(70) { deep = WasmlineComponentValue.OptionValue(deep) }
+        val deepDispatcher = dispatcher { WasmlineCallResult.Success(listOf(deep)) }
+        val deepResponse = requireNotNull(deepDispatcher.dispatch("example:host/api", "increment", arguments.value))
+        val deepResult = assertIs<WasmlineCallResult.Failure>(WasmlineTypedInvocationCodec.decodeComponentResult(deepResponse))
+        assertEquals(WasmlineErrorCode.INVALID_PAYLOAD, deepResult.failure.code)
+    }
+
+    @Test
     fun dispatchesImportedResourceMethodsByTrustedIdentityAndDropsExactlyOnce() {
         val resourceId = WasmlineComponentResourceId(
             WasmlineComponentInterfaceId.of("example:host/callbacks"),

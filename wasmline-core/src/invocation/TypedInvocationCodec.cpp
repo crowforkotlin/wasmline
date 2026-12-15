@@ -159,6 +159,50 @@ namespace wasmline {
             RESOURCE = 22,
         };
 
+        /** Reports whether a 32-bit value is a Unicode scalar value. */
+        bool isValidUnicodeScalar(uint32_t value) {
+            return value <= 0x10FFFFu && !(value >= 0xD800u && value <= 0xDFFFu);
+        }
+
+        /** Reports whether a byte sequence is strictly valid UTF-8. */
+        bool isValidUtf8(std::string_view input) {
+            const auto* bytes = reinterpret_cast<const uint8_t*>(input.data());
+            const size_t size = input.size();
+            size_t index = 0;
+            while (index < size) {
+                const uint8_t first = bytes[index];
+                uint32_t scalar = 0;
+                size_t length = 0;
+                if (first < 0x80u) {
+                    scalar = first;
+                    length = 1;
+                } else if ((first & 0xE0u) == 0xC0u) {
+                    scalar = first & 0x1Fu;
+                    length = 2;
+                } else if ((first & 0xF0u) == 0xE0u) {
+                    scalar = first & 0x0Fu;
+                    length = 3;
+                } else if ((first & 0xF8u) == 0xF0u) {
+                    scalar = first & 0x07u;
+                    length = 4;
+                } else {
+                    return false;
+                }
+                if (length > size - index) return false;
+                for (size_t offset = 1; offset < length; ++offset) {
+                    const uint8_t next = bytes[index + offset];
+                    if ((next & 0xC0u) != 0x80u) return false;
+                    scalar = (scalar << 6) | (next & 0x3Fu);
+                }
+                if ((length == 2 && scalar < 0x80u) || (length == 3 && scalar < 0x800u) || (length == 4 && scalar < 0x10000u)) {
+                    return false;
+                }
+                if (!isValidUnicodeScalar(scalar)) return false;
+                index += length;
+            }
+            return true;
+        }
+
         /** Reads a length field and applies the protocol limit. */
         bool readLength(Reader& reader, uint32_t limit, uint32_t* length, std::string* error) {
             if (!reader.readU32(length) || *length > limit) {
@@ -264,11 +308,19 @@ namespace wasmline {
             }
             case ValueTag::CHAR:
                 if (!reader.readU32(&u32)) return false;
+                if (!isValidUnicodeScalar(u32)) {
+                    if (error) *error = "Typed invocation char value is not a valid Unicode scalar value.";
+                    return false;
+                }
                 *value = ComponentValue::character(u32);
                 return true;
             case ValueTag::STRING: {
                 std::string stringValue;
                 if (!readString(reader, &stringValue, error)) return false;
+                if (!isValidUtf8(stringValue)) {
+                    if (error) *error = "Typed invocation string value is not valid UTF-8.";
+                    return false;
+                }
                 *value = ComponentValue::string(std::move(stringValue));
                 return true;
             }

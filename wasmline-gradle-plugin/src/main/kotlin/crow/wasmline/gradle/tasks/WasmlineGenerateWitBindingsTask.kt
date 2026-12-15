@@ -76,12 +76,17 @@ internal abstract class WasmlineGenerateWitBindingsTask : DefaultTask() {
         val componentService = executionModel.get() == WasmlineExecutionModel.COMPONENT_MODEL &&
             protocol == WasmlineInvocationProtocol.WASMLINE_SERVICE
         val output = outputDirectory.get().asFile
-        if (output.exists() && !java.nio.file.Files.isSymbolicLink(output.toPath())) {
-            check(output.deleteRecursively()) {
-                "Unable to clear the previous Component binding output: " + output.absolutePath
-            }
+        check(!java.nio.file.Files.isSymbolicLink(output.toPath())) {
+            "Refusing to clean symbolic link output directory: " + output.absolutePath
         }
         WitBindgenTool.prepareGeneratedOutput(output)
+        output.listFiles()
+            ?.filterNot { it.name == ".wasmline-generated" }
+            ?.forEach { child ->
+                check(child.deleteRecursively()) {
+                    "Unable to clear the previous Component binding output: " + child.absolutePath
+                }
+            }
         val serviceWitDirectory = File(output, "wit")
         val bindingInput = if (componentService) {
             WasmlineServiceWit.writeTo(serviceWitDirectory)

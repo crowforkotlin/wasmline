@@ -75,7 +75,11 @@ internal actual fun webFromF32(value: Float): WebJsValue = WebJsValue(value)
 
 internal actual fun webFromF64(value: Double): WebJsValue = WebJsValue(value)
 
-internal actual fun webToI32(value: WebJsValue): Int = value.raw.unsafeCast<Int>()
+internal actual fun webToI32(value: WebJsValue): Int {
+    val raw = value.raw
+    require(rawIsI32(raw)) { "Expected a 32-bit signed integer JS value." }
+    return raw.unsafeCast<Double>().toInt()
+}
 
 internal actual fun webToI64(value: WebJsValue): Long = value.raw.toString().toLong()
 
@@ -85,7 +89,7 @@ internal actual fun webToF64(value: WebJsValue): Double = value.raw.unsafeCast<D
 
 internal actual fun webCompileWasm(binary: ByteArray): WebWasmModule {
     val bytes = binary.unsafeCast<Int8Array>()
-    return WebWasmModule(NativeWasmModule(bytes.buffer))
+    return WebWasmModule(NativeWasmModule(bytes))
 }
 
 internal actual fun webInstantiateWasm(module: WebWasmModule, imports: WebJsObject): WebWasmInstance =
@@ -165,6 +169,8 @@ internal actual fun webBytesCopyIn(bytes: WebBytes, source: ByteArray, sourceOff
 
 internal actual fun webNowMillis(): Double = rawNowMillis()
 
+internal actual fun webMonotonicMillis(): Double = rawMonotonicMillis()
+
 internal actual fun webSecureRandomBytes(size: Int): ByteArray {
     require(size >= 0) { "Random byte count must not be negative." }
     val array = Int8Array(size)
@@ -238,7 +244,13 @@ private fun rawTryApplyFunction(fn: Any, args: Array<Any?>): Any = js(
 
 private fun rawOutcomeSucceeded(outcome: Any): Boolean = js("outcome.ok === true")
 
+private fun rawIsI32(value: Any?): Boolean =
+    js("typeof value === 'number' && Number.isInteger(value) && value >= -2147483648 && value <= 2147483647")
+
 private fun rawNowMillis(): Double = js("Date.now()")
+
+private fun rawMonotonicMillis(): Double =
+    js("(typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now()")
 
 private fun rawCryptoGetRandomValues(array: Int8Array): Unit = js("crypto.getRandomValues(array)")
 

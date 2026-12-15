@@ -79,6 +79,18 @@ class ReleaseIdentityGateTest(unittest.TestCase):
         self.assertEqual(1, code)
         self.assertIn("No engine assets", message)
 
+    def test_reports_all_mismatched_assets(self) -> None:
+        self.write("1.0.0-beta1")
+        pulley_assets = self.root / "wasmline-engine-pulley/src/jvmMain/resources/jni/linux/x86_64"
+        pulley_assets.mkdir(parents=True)
+        (pulley_assets / "libwasmline.so").write_bytes(engine_binary("1.0.0-beta0"))
+
+        code, message = self.run_gate()
+        self.assertEqual(1, code)
+        self.assertIn("wasmline-engine-cranelift", message)
+        self.assertIn("wasmline-engine-pulley", message)
+        self.assertIn("Rebuild the engine assets", message)
+
 
 if __name__ == "__main__":
     unittest.main()

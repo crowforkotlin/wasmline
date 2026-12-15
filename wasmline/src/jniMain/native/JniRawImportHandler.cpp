@@ -48,7 +48,14 @@ namespace {
 JniRawImportHandler::JniRawImportHandler(JNIEnv* env, jobject dispatcher) {
     if (!env || !dispatcher || env->GetJavaVM(&jvm_) != JNI_OK || !jvm_) return;
     dispatcher_ = env->NewGlobalRef(dispatcher);
-    if (!dispatcher_) return;
+    if (!dispatcher_ || env->ExceptionCheck()) {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        if (dispatcher_) {
+            env->DeleteGlobalRef(dispatcher_);
+            dispatcher_ = nullptr;
+        }
+        return;
+    }
     jclass cls = env->GetObjectClass(dispatcher);
     if (!cls) {
         if (env->ExceptionCheck()) env->ExceptionClear();
@@ -89,12 +96,25 @@ char* JniRawImportHandler::invoke(const char* sessionKey, const char* module, si
     const std::string moduleText(module, moduleLen);
     const std::string nameText(name, nameLen);
     jstring jModule = newJavaStringFromUtf8(env, moduleText);
-    jstring jName = newJavaStringFromUtf8(env, nameText);
-    jbyteArray jArguments = env->NewByteArray(static_cast<jsize>(argumentsLen));
-    if (!jModule || !jName || !jArguments) {
+    if (!jModule || env->ExceptionCheck()) {
         if (env->ExceptionCheck()) env->ExceptionClear();
         if (jModule) env->DeleteLocalRef(jModule);
+        detach();
+        return nullptr;
+    }
+    jstring jName = newJavaStringFromUtf8(env, nameText);
+    if (!jName || env->ExceptionCheck()) {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        env->DeleteLocalRef(jModule);
         if (jName) env->DeleteLocalRef(jName);
+        detach();
+        return nullptr;
+    }
+    jbyteArray jArguments = env->NewByteArray(static_cast<jsize>(argumentsLen));
+    if (!jArguments || env->ExceptionCheck()) {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        env->DeleteLocalRef(jModule);
+        env->DeleteLocalRef(jName);
         if (jArguments) env->DeleteLocalRef(jArguments);
         detach();
         return nullptr;

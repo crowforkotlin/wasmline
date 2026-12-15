@@ -173,10 +173,73 @@ class WasmlineRemotePackageWebCacheTest {
         }
     }
 
+    @Test
+    fun noOpCacheDoesNotServeCachedHitsOnWeb() = runTest {
+        val manifestUrl = "https://example.com/web-noop/manifest.wlm"
+        val artifactBytes = byteArrayOf(10, 11, 12, 13)
+        val digest = artifactBytes.toByteString().sha256().hex()
+        val artifactUrl = artifactUrl(manifestUrl, digest)
+        val envelopeBytes = signAndEncode(manifest(digest, artifactBytes.size.toLong()))
+        val requests = mutableListOf<String>()
+        val client = networkClient(requests, manifestUrl, envelopeBytes, artifactUrl, artifactBytes)
+
+        try {
+            assertIs<WasmlineSourceResolution.ContinueWith>(resolve(manifestUrl, client, WasmlineNoOpCache))
+            assertIs<WasmlineSourceResolution.ContinueWith>(resolve(manifestUrl, client, WasmlineNoOpCache))
+            assertEquals(2, requests.count { it == artifactUrl })
+        } finally {
+            WasmlineWeb.invalidate(artifactUrl)
+        }
+    }
+
+    @Test
+    fun webPlatformCacheEvictsOldestEntriesWhenMaxCacheBytesIsExceeded() = runTest {
+        val manifestUrlA = "https://example.com/web-evict-a/manifest.wlm"
+        val manifestUrlB = "https://example.com/web-evict-b/manifest.wlm"
+        val bytesA = ByteArray(16) { 1 }
+        val bytesB = ByteArray(16) { 2 }
+        val digestA = bytesA.toByteString().sha256().hex()
+        val digestB = bytesB.toByteString().sha256().hex()
+        val artifactUrlA = artifactUrl(manifestUrlA, digestA)
+        val artifactUrlB = artifactUrl(manifestUrlB, digestB)
+        val envelopeA = signAndEncode(manifest(digestA, bytesA.size.toLong()))
+        val envelopeB = signAndEncode(manifest(digestB, bytesB.size.toLong()))
+        val requests = mutableListOf<String>()
+        val client = object : WasmlineNetworkClient {
+            override suspend fun fetch(url: String): WasmlineHttpResponse = error("Remote package data must use fetchTo.")
+
+            override suspend fun fetchTo(url: String, sink: WasmlineNetworkSink): WasmlineHttpStatus {
+                requests += url
+                val bytes = when (url) {
+                    manifestUrlA -> envelopeA
+                    artifactUrlA -> bytesA
+                    manifestUrlB -> envelopeB
+                    artifactUrlB -> bytesB
+                    else -> return WasmlineHttpStatus(404)
+                }
+                sink.write(bytes, 0, bytes.size)
+                return WasmlineHttpStatus(200)
+            }
+        }
+        val cache = TestMemoryCache()
+        try {
+            assertIs<WasmlineSourceResolution.ContinueWith>(resolve(manifestUrlA, client, cache, maxCacheBytes = 20L))
+            assertTrue(WasmlineWeb.hasBytes(artifactUrlA))
+
+            assertIs<WasmlineSourceResolution.ContinueWith>(resolve(manifestUrlB, client, cache, maxCacheBytes = 20L))
+            assertFalse(WasmlineWeb.hasBytes(artifactUrlA))
+            assertTrue(WasmlineWeb.hasBytes(artifactUrlB))
+        } finally {
+            WasmlineWeb.invalidate(artifactUrlA)
+            WasmlineWeb.invalidate(artifactUrlB)
+        }
+    }
+
     private suspend fun resolve(
         manifestUrl: String,
         networkClient: WasmlineNetworkClient,
         cache: WasmlineCache,
+        maxCacheBytes: Long = WasmlineLoadOptions.DEFAULT_MAX_CACHE_BYTES,
     ): WasmlineSourceResolution {
         val source = WasmlineSource.RemoteManifestUrl(manifestUrl)
         return WasmlineRemotePackageResolution.resolve(
@@ -187,6 +250,7 @@ class WasmlineRemotePackageWebCacheTest {
                     networkClient = networkClient,
                     trustedKeys = trustedKeys(),
                     cache = cache,
+                    maxCacheBytes = maxCacheBytes,
                 ),
             ),
             host = browserHost(),

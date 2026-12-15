@@ -70,11 +70,37 @@ internal fun generateBridge(
     pluginContext: IrPluginContext,
     runtimeSymbols: WasmlineRuntimeSymbols,
     messageCollector: MessageCollector? = null,
-): IrClass {
+): IrClass? {
     val bridgeName = runtimeSymbols.bridgeClassName(contract)
     file.declarations.filterIsInstance<IrClass>().firstOrNull { it.name == bridgeName }?.let { return it }
 
     val contractFunctions = contract.wasmlineServiceFunctions()
+    val multiParamFunctions = contractFunctions.filter { fn ->
+        fn.parameters.count { it.kind == IrParameterKind.Regular } >= 2
+    }
+    val kSerializerClass = runtimeSymbols.kSerializerClass
+    val serialDescriptorClass = if (multiParamFunctions.isNotEmpty()) {
+        pluginContext.referenceClass(
+            ClassId(FqName("kotlinx.serialization.descriptors"), Name.identifier("SerialDescriptor")),
+        )
+    } else {
+        null
+    }
+    if (multiParamFunctions.isNotEmpty() && (kSerializerClass == null || serialDescriptorClass == null)) {
+        multiParamFunctions.forEach { fn ->
+            if (messageCollector != null) {
+                reportError(
+                    messageCollector,
+                    file,
+                    fn,
+                    "Multi-parameter Wasmline service method '${fn.name.asString()}' requires " +
+                        "kotlinx.serialization on the compile classpath.",
+                )
+            }
+        }
+        return null
+    }
+
     val fqName = contract.fqNameWhenAvailable?.asString() ?: contract.name.asString()
     val bridgeClass = pluginContext.irFactory.buildClass {
         initDefaults(contract)
@@ -111,34 +137,27 @@ internal fun generateBridge(
     bridgeClass.declarations += serializationFactoryField
 
     val multiParamFields = linkedMapOf<IrSimpleFunction, Pair<IrField, IrField>>()
-    val kSerializerClass = runtimeSymbols.kSerializerClass
-    val hasMultiParamSupport = kSerializerClass != null
-    if (hasMultiParamSupport) {
-        val kSerializerStarType = kSerializerClass.starProjectedType
+    if (multiParamFunctions.isNotEmpty()) {
+        val kSerializerStarType = kSerializerClass!!.starProjectedType
         val arrayOfKSerializerStarType = pluginContext.irBuiltIns.arrayClass.typeWith(kSerializerStarType)
 
-        contractFunctions.forEach { contractFunction ->
-            val regularParams = contractFunction.parameters.filter { it.kind == IrParameterKind.Regular }
-            if (regularParams.size >= 2) {
-                val methodName = contractFunction.name.asString()
-                val serializersField = createPrivateField(
-                    owner = bridgeClass,
-                    pluginContext = pluginContext,
-                    type = arrayOfKSerializerStarType,
-                    name = Name.identifier("${methodName}_serializers"),
-                )
-                val descriptorField = createPrivateField(
-                    owner = bridgeClass,
-                    pluginContext = pluginContext,
-                    type = pluginContext.referenceClass(
-                        ClassId(FqName("kotlinx.serialization.descriptors"), Name.identifier("SerialDescriptor")),
-                    )!!.owner.defaultType,
-                    name = Name.identifier("${methodName}_descriptor"),
-                )
-                bridgeClass.declarations += serializersField
-                bridgeClass.declarations += descriptorField
-                multiParamFields[contractFunction] = Pair(serializersField, descriptorField)
-            }
+        multiParamFunctions.forEach { contractFunction ->
+            val methodName = contractFunction.name.asString()
+            val serializersField = createPrivateField(
+                owner = bridgeClass,
+                pluginContext = pluginContext,
+                type = arrayOfKSerializerStarType,
+                name = Name.identifier("${methodName}_serializers"),
+            )
+            val descriptorField = createPrivateField(
+                owner = bridgeClass,
+                pluginContext = pluginContext,
+                type = serialDescriptorClass!!.owner.defaultType,
+                name = Name.identifier("${methodName}_descriptor"),
+            )
+            bridgeClass.declarations += serializersField
+            bridgeClass.declarations += descriptorField
+            multiParamFields[contractFunction] = Pair(serializersField, descriptorField)
         }
     }
 
@@ -615,8 +634,8 @@ private fun org.jetbrains.kotlin.ir.builders.IrBlockBodyBuilder.dispatcherResult
 /** Creates a private backing field used by the generated bridge class. */
 private fun createPrivateField(owner: IrClass, pluginContext: IrPluginContext, type: IrType, name: Name): IrField =
     pluginContext.irFactory.createField(
-        startOffset = owner.startOffset,
-        endOffset = owner.endOffset,
+        startOffset = owner.startOffset.toSyntheticIfUnknown(),
+        endOffset = owner.endOffset.toSyntheticIfUnknown(),
         origin = IrDeclarationOrigin.DEFINED,
         symbol = IrFieldSymbolImpl(),
         name = name,
@@ -676,8 +695,8 @@ private fun createBridgeSimpleFunction(
     isOperator: Boolean = false,
     isInfix: Boolean = false,
 ): IrSimpleFunction = pluginContext.irFactory.createSimpleFunction(
-    startOffset = original.startOffset,
-    endOffset = original.endOffset,
+    startOffset = original.startOffset.toSyntheticIfUnknown(),
+    endOffset = original.endOffset.toSyntheticIfUnknown(),
     origin = IrDeclarationOrigin.DEFINED,
     name = name,
     visibility = visibility,

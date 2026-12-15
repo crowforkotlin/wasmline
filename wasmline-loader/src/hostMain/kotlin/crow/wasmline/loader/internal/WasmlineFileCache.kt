@@ -3,6 +3,9 @@ package crow.wasmline.loader.internal
 import crow.wasmline.WasmlineLog
 import crow.wasmline.loader.WasmlineCache
 import crow.wasmline.loader.network.WasmlineNetworkClient
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import okio.Buffer
 import okio.FileSystem
 import okio.HashingSource
@@ -35,9 +38,37 @@ internal class WasmlineFileCache(
 
     override fun get(key: String): ByteArray? {
         val path = pathForKey(key)
-        return runCatching {
+        val bytes = runCatching {
             fileSystem.source(path).buffer().use { it.readByteArray() }
         }.getOrNull()
+        if (bytes != null) recordAccess(path)
+        return bytes
+    }
+
+    /** Reads at most [maxBytes] for [key], returning `null` if the entry is missing, unreadable, or larger. */
+    fun get(key: String, maxBytes: Long): ByteArray? {
+        require(maxBytes >= 0) { "maxBytes must be non-negative" }
+        val path = pathForKey(key)
+        val bytes = runCatching {
+            val metadata = fileSystem.metadataOrNull(path) ?: return@runCatching null
+            if (!metadata.isRegularFile) return@runCatching null
+            val size = metadata.size
+            if (size != null && size > maxBytes) return@runCatching null
+            fileSystem.source(path).buffer().use { source ->
+                val out = Buffer()
+                var total = 0L
+                while (true) {
+                    val toRead = minOf(STREAM_BUFFER_SIZE, maxBytes - total + 1L)
+                    val read = source.read(out, toRead)
+                    if (read == -1L) break
+                    total += read
+                    if (total > maxBytes) return@runCatching null
+                }
+                out.readByteArray()
+            }
+        }.getOrNull()
+        if (bytes != null) recordAccess(path)
+        return bytes
     }
 
     override fun put(key: String, bytes: ByteArray) {
@@ -52,6 +83,7 @@ internal class WasmlineFileCache(
         }
         try {
             if (writeBytesAtomically(target, bytes)) {
+                recordAccess(target)
                 removeStaleTemporaryFiles(protectedPaths = setOf(target))
             }
         } finally {
@@ -63,6 +95,9 @@ internal class WasmlineFileCache(
      * Resolves one content-addressed artifact directly to its final runtime path.
      * Cached and downloaded bytes are hashed as streams and never materialized as
      * a whole-file [ByteArray].
+     *
+     * When [pinOnReady] is `true`, a cache-backed [ArtifactFileResolution.Ready] path
+     * remains pinned against eviction until the caller releases it via [unpin].
      */
     suspend fun resolveArtifact(
         key: String,
@@ -72,16 +107,27 @@ internal class WasmlineFileCache(
         maxArtifactBytes: Long,
         networkClient: WasmlineNetworkClient?,
         artifactUrl: String,
+        pinOnReady: Boolean = false,
     ): ArtifactFileResolution {
         val target = artifactPath(key, extension)
-        val cachedVerification = verifyArtifact(target, expectedSha256, expectedSizeBytes, maxArtifactBytes)
+        val targetPathString = target.toString()
+        pin(targetPathString)
+        val cachedVerification = try {
+            verifyArtifact(target, expectedSha256, expectedSizeBytes, maxArtifactBytes)
+        } catch (error: Throwable) {
+            unpin(targetPathString)
+            throw error
+        }
         when (cachedVerification) {
             is CachedArtifactVerification.Valid -> {
+                recordAccess(target)
                 removeStaleTemporaryFiles(protectedPaths = setOf(target))
-                return ArtifactFileResolution.Ready(path = target.toString(), cacheHit = true)
+                if (!pinOnReady) unpin(targetPathString)
+                return ArtifactFileResolution.Ready(path = targetPathString, cacheHit = true)
             }
 
             is CachedArtifactVerification.Corrupt -> {
+                unpin(targetPathString)
                 WasmlineLog.logger?.warn(
                     "$P Ignoring corrupt artifact cache entry '$target': " +
                         "expected $expectedSha256, actual ${cachedVerification.actualSha256}",
@@ -93,6 +139,7 @@ internal class WasmlineFileCache(
             }
 
             is CachedArtifactVerification.Unreadable -> {
+                unpin(targetPathString)
                 WasmlineLog.logger?.warn(
                     "$P Ignoring unreadable artifact cache entry '$target': ${cachedVerification.cause.message}",
                 )
@@ -100,6 +147,7 @@ internal class WasmlineFileCache(
             }
 
             is CachedArtifactVerification.SizeMismatch -> {
+                unpin(targetPathString)
                 WasmlineLog.logger?.warn(
                     "$P Ignoring artifact cache entry '$target' with unexpected size " +
                         "${cachedVerification.actualSizeBytes}.",
@@ -111,6 +159,7 @@ internal class WasmlineFileCache(
             }
 
             is CachedArtifactVerification.Oversized -> {
+                unpin(targetPathString)
                 WasmlineLog.logger?.warn(
                     "$P Removing cache entry '$target' with ${cachedVerification.size} bytes: " +
                         "it exceeds maxCacheBytes=$maxCacheBytes.",
@@ -118,7 +167,7 @@ internal class WasmlineFileCache(
                 deleteQuietly(target)
             }
 
-            CachedArtifactVerification.Missing -> Unit
+            CachedArtifactVerification.Missing -> unpin(targetPathString)
         }
 
         if (networkClient == null) return ArtifactFileResolution.Missing
@@ -138,7 +187,7 @@ internal class WasmlineFileCache(
             )
         }
         return try {
-            downloadArtifact(
+            val resolution = downloadArtifact(
                 target = target,
                 expectedSha256 = expectedSha256,
                 expectedSizeBytes = expectedSizeBytes,
@@ -146,6 +195,11 @@ internal class WasmlineFileCache(
                 networkClient = networkClient,
                 artifactUrl = artifactUrl,
             )
+            if (resolution is ArtifactFileResolution.Ready) {
+                recordAccess(target)
+                if (pinOnReady) pin(resolution.path)
+            }
+            resolution
         } finally {
             reservation.release()
         }
@@ -171,26 +225,40 @@ internal class WasmlineFileCache(
                 IllegalStateException("No transient directory is available for an oversized artifact."),
             )
         val target = WasmlineArtifactStaging.transientFile(transientDirectory, extension)
-        val staged = WasmlineArtifactStaging.download(
-            target = target,
-            fileSystem = fileSystem,
-            networkClient = networkClient,
-            artifactUrl = artifactUrl,
-            expectedSha256 = expectedSha256,
-            expectedSizeBytes = expectedSizeBytes,
-            maxArtifactBytes = maxArtifactBytes,
-            keepBytes = false,
-        )
-        return when (staged) {
-            is StagedArtifact.Failed -> {
-                WasmlineArtifactStaging.discardTransientDirectory(fileSystem, transientDirectory)
-                staged.resolution
-            }
+        var registeredPath: String? = null
+        return try {
+            val staged = WasmlineArtifactStaging.download(
+                target = target,
+                fileSystem = fileSystem,
+                networkClient = networkClient,
+                artifactUrl = artifactUrl,
+                expectedSha256 = expectedSha256,
+                expectedSizeBytes = expectedSizeBytes,
+                maxArtifactBytes = maxArtifactBytes,
+                keepBytes = false,
+            )
+            when (staged) {
+                is StagedArtifact.Failed -> {
+                    WasmlineArtifactStaging.discardTransientDirectory(fileSystem, transientDirectory)
+                    staged.resolution
+                }
 
-            is StagedArtifact.Ready -> {
-                WasmlineArtifactStaging.registerTransient(staged.path, transientDirectory)
-                ArtifactFileResolution.Ready(path = staged.path, cacheHit = false)
+                is StagedArtifact.Ready -> {
+                    WasmlineArtifactStaging.registerTransient(staged.path, transientDirectory)
+                    registeredPath = staged.path
+                    ArtifactFileResolution.Ready(path = staged.path, cacheHit = false)
+                }
             }
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) {
+                val path = registeredPath
+                if (path != null) {
+                    WasmlineTransientArtifacts.deleteIfTransient(path)
+                } else {
+                    WasmlineArtifactStaging.discardTransientDirectory(fileSystem, transientDirectory)
+                }
+            }
+            throw cancelled
         }
     }
 
@@ -288,28 +356,38 @@ internal class WasmlineFileCache(
             val pending = CacheCapacity.reservations[identity].orEmpty()
             if (target.name in pending) return@withLock null
             val now = hostCurrentTimeMs()
-            var entries = listEntries()
-            val protectedPaths = entries.filter { entry ->
+            val recordedAccess = CacheCapacity.lastUsedAt[identity].orEmpty()
+            var entries = listEntries(recordedAccess)
+            val pendingOrTargetPaths = entries.filter { entry ->
                 entry.path == target || pending.keys.any { name ->
                     entry.path.name == name || entry.path.name.startsWith("$TEMPORARY_PREFIX$name-")
                 }
             }.mapTo(mutableSetOf(), CacheEntry::path)
-            removeStaleTemporaryFiles(entries, now, protectedPaths)
+            removeStaleTemporaryFiles(entries, now, pendingOrTargetPaths)
             entries = entries.filterNot { it.path.name.startsWith(TEMPORARY_PREFIX) }
+
+            val evictionProtectedPaths = pendingOrTargetPaths.toMutableSet().apply {
+                entries.forEach { entry ->
+                    if (isPinnedLocked(entry.path)) add(entry.path)
+                }
+            }
 
             val reservationBytes = maxOf(requiredBytes, entries.firstOrNull { it.path == target }?.size ?: 0L)
             val reservedBytes = pending.values.sum()
             if (reservationBytes > maxCacheBytes || reservedBytes > maxCacheBytes - reservationBytes) return@withLock null
             val availableBytes = maxCacheBytes - reservationBytes - reservedBytes
-            var totalBytes = entries.filterNot { it.path in protectedPaths }.sumOf(CacheEntry::size)
+            var totalBytes = entries.filterNot { it.path in pendingOrTargetPaths }.sumOf(CacheEntry::size)
 
             entries
-                .filterNot { it.path in protectedPaths }
+                .filterNot { it.path in evictionProtectedPaths }
                 .filter { ageMs(now, it.lastUsedAt) >= minimumEvictionAgeMs }
                 .sortedBy(CacheEntry::lastUsedAt)
                 .forEach { entry ->
                     if (totalBytes <= availableBytes) return@forEach
-                    if (deleteQuietly(entry.path)) totalBytes -= entry.size
+                    if (deleteQuietly(entry.path)) {
+                        totalBytes -= entry.size
+                        CacheCapacity.lastUsedAt[identity]?.remove(entry.path.name)
+                    }
                 }
             if (totalBytes > availableBytes) return@withLock null
             CacheCapacity.reservations.getOrPut(identity) { mutableMapOf() }[target.name] = reservationBytes
@@ -319,11 +397,31 @@ internal class WasmlineFileCache(
         WasmlineLog.logger?.warn("$P Failed to enforce cache capacity: ${error.message}")
     }.getOrNull()
 
+    private fun recordAccess(path: Path) {
+        runCatching {
+            val canonicalDir = fileSystem.canonicalize(directory)
+            val identity = CacheDirectory(fileSystem, canonicalDir)
+            val now = hostCurrentTimeMs()
+            CacheCapacity.lock.withLock {
+                CacheCapacity.lastUsedAt.getOrPut(identity) { mutableMapOf() }[path.name] = now
+            }
+        }
+    }
+
+    private fun isPinnedLocked(path: Path): Boolean {
+        val rawKey = normalizePinKey(path.toString())
+        if ((CacheCapacity.pinnedPaths[rawKey] ?: 0) > 0) return true
+        val canonicalKey = runCatching { normalizePinKey(fileSystem.canonicalize(path).toString()) }.getOrNull()
+        return canonicalKey != null && (CacheCapacity.pinnedPaths[canonicalKey] ?: 0) > 0
+    }
+
     private data class CacheDirectory(val fileSystem: FileSystem, val path: Path)
 
     private object CacheCapacity {
         val lock = WasmlineCacheLock()
         val reservations = mutableMapOf<CacheDirectory, MutableMap<String, Long>>()
+        val pinnedPaths = mutableMapOf<String, Int>()
+        val lastUsedAt = mutableMapOf<CacheDirectory, MutableMap<String, Long>>()
     }
 
     private class CacheReservation(private val directory: CacheDirectory, private val name: String) {
@@ -337,7 +435,7 @@ internal class WasmlineFileCache(
     /** Deletes abandoned temporary files and reports the remaining entries. */
     private fun removeStaleTemporaryFiles(protectedPaths: Set<Path>) {
         runCatching {
-            removeStaleTemporaryFiles(listEntries(), hostCurrentTimeMs(), protectedPaths)
+            removeStaleTemporaryFiles(listEntries(emptyMap()), hostCurrentTimeMs(), protectedPaths)
         }.onFailure { error ->
             WasmlineLog.logger?.warn("$P Failed to clean temporary cache files: ${error.message}")
         }
@@ -352,12 +450,13 @@ internal class WasmlineFileCache(
         }
     }
 
-    private fun listEntries(): List<CacheEntry> = runCatching {
+    private fun listEntries(recordedAccess: Map<String, Long>): List<CacheEntry> = runCatching {
         fileSystem.list(directory)
     }.getOrDefault(emptyList()).mapNotNull { path ->
         val metadata = fileSystem.metadataOrNull(path) ?: return@mapNotNull null
         if (!metadata.isRegularFile) return@mapNotNull null
         val lastUsedAt = listOfNotNull(
+            recordedAccess[path.name],
             metadata.lastAccessedAtMillis,
             metadata.lastModifiedAtMillis,
             metadata.createdAtMillis,
@@ -412,14 +511,37 @@ internal class WasmlineFileCache(
         data object Missing : CachedArtifactVerification
     }
 
-    private companion object {
-        const val P: String = "[WasmlineFileCache]"
-        const val STREAM_BUFFER_SIZE: Long = 64L * 1024L
-        const val DEFAULT_MINIMUM_EVICTION_AGE_MS: Long = 60_000L
-        const val STALE_TEMPORARY_AGE_MS: Long = 24L * 60L * 60L * 1000L
-        const val TEMPORARY_PREFIX: String = ".tmp-"
-        val SAFE_KEY: Regex = Regex("^[A-Za-z0-9._-]+$")
-        val SAFE_EXTENSION: Regex = Regex("^\\.[A-Za-z0-9.]+$")
+    companion object {
+        private const val P: String = "[WasmlineFileCache]"
+        private const val STREAM_BUFFER_SIZE: Long = 64L * 1024L
+        private const val DEFAULT_MINIMUM_EVICTION_AGE_MS: Long = 60_000L
+        private const val STALE_TEMPORARY_AGE_MS: Long = 24L * 60L * 60L * 1000L
+        private const val TEMPORARY_PREFIX: String = ".tmp-"
+        private val SAFE_KEY: Regex = Regex("^[A-Za-z0-9._-]+$")
+        private val SAFE_EXTENSION: Regex = Regex("^\\.[A-Za-z0-9.]+$")
+
+        /** Prevents [path] from being evicted until a matching [unpin] call releases it. */
+        internal fun pin(path: String) {
+            val key = normalizePinKey(path)
+            CacheCapacity.lock.withLock {
+                CacheCapacity.pinnedPaths[key] = (CacheCapacity.pinnedPaths[key] ?: 0) + 1
+            }
+        }
+
+        /** Releases one pin held for [path]; paths that were not pinned are ignored. */
+        internal fun unpin(path: String) {
+            val key = normalizePinKey(path)
+            CacheCapacity.lock.withLock {
+                val count = CacheCapacity.pinnedPaths[key] ?: return@withLock
+                if (count <= 1) {
+                    CacheCapacity.pinnedPaths.remove(key)
+                } else {
+                    CacheCapacity.pinnedPaths[key] = count - 1
+                }
+            }
+        }
+
+        private fun normalizePinKey(path: String): String = runCatching { path.toPath().normalized().toString() }.getOrDefault(path)
     }
 }
 

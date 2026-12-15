@@ -5,6 +5,7 @@ package crow.wasmline.kotlin
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.cli.common.messages.CompilerMessageSeverity
 import org.jetbrains.kotlin.cli.common.messages.MessageCollector
+import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
 import org.jetbrains.kotlin.ir.builders.irCall
 import org.jetbrains.kotlin.ir.declarations.IrFile
 import org.jetbrains.kotlin.ir.declarations.IrModuleFragment
@@ -33,7 +34,9 @@ internal fun wireComponentServiceInitHook(
         return
     }
 
-    val mains = functions.filter { function -> isComponentServiceUserMain(function, pluginContext) }
+    val marker = markers.single()
+    val markerFile = marker.parent as? IrFile
+    val mains = functions.filter { function -> isComponentServiceUserMain(function, markerFile, pluginContext) }
     if (mains.size > 1) {
         messageCollector.report(
             CompilerMessageSeverity.ERROR,
@@ -54,7 +57,6 @@ internal fun wireComponentServiceInitHook(
         return
     }
 
-    val marker = markers.single()
     marker.irFunctionBody(pluginContext, marker.symbol) {
         +irCall(userMain.symbol)
     }
@@ -65,9 +67,11 @@ internal fun wireComponentServiceInitHook(
     )
 }
 
-private fun isComponentServiceUserMain(function: IrSimpleFunction, pluginContext: IrPluginContext): Boolean =
+private fun isComponentServiceUserMain(function: IrSimpleFunction, markerFile: IrFile?, pluginContext: IrPluginContext): Boolean =
     function.name.asString() == "main" &&
         function.parent is IrFile &&
-        function.parameters.none { it.kind == IrParameterKind.ExtensionReceiver } &&
+        !function.isSuspend &&
+        (function.visibility != DescriptorVisibilities.PRIVATE || function.parent == markerFile) &&
+        function.parameters.none { it.kind == IrParameterKind.ExtensionReceiver || it.kind == IrParameterKind.Context } &&
         function.parameters.count { it.kind == IrParameterKind.Regular } == 0 &&
         function.returnType == pluginContext.irBuiltIns.unitType

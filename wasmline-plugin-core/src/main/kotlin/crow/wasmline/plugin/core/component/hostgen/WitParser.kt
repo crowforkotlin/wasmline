@@ -10,7 +10,7 @@ internal object WitParser {
 
 private enum class TokenKind { IDENTIFIER, SYMBOL, EOF }
 
-private data class Token(val kind: TokenKind, val text: String, val offset: Int)
+private data class Token(val kind: TokenKind, val text: String, val offset: Int, val escaped: Boolean = false)
 
 private class Lexer(private val source: String) {
     private var offset = 0
@@ -24,11 +24,16 @@ private class Lexer(private val source: String) {
             }
             val start = offset
             val current = source[offset]
-            if (current.isLetterOrDigit() || current == '_' || current == '-') {
+            if (current == '%' && offset + 1 < source.length && isIdentifierChar(source[offset + 1])) {
                 offset++
-                while (offset < source.length) {
-                    val char = source[offset]
-                    if (!(char.isLetterOrDigit() || char == '_' || char == '-')) break
+                val idStart = offset
+                while (offset < source.length && isIdentifierChar(source[offset])) {
+                    offset++
+                }
+                add(Token(TokenKind.IDENTIFIER, source.substring(idStart, offset), start, escaped = true))
+            } else if (isIdentifierChar(current)) {
+                offset++
+                while (offset < source.length && isIdentifierChar(source[offset])) {
                     offset++
                 }
                 add(Token(TokenKind.IDENTIFIER, source.substring(start, offset), start))
@@ -38,6 +43,8 @@ private class Lexer(private val source: String) {
             }
         }
     }
+
+    private fun isIdentifierChar(char: Char): Boolean = char.isLetterOrDigit() || char == '_' || char == '-'
 
     private fun skipTrivia() {
         while (offset < source.length) {
@@ -119,7 +126,8 @@ private class Parser(private val tokens: List<Token>, private val sha256: String
         val functions = mutableListOf<WitFunction>()
         val uses = mutableListOf<WitUse>()
         while (!consume("}")) {
-            when (peek().text) {
+            val token = peek()
+            when (if (token.escaped) null else token.text) {
                 "record" -> types += parseRecord()
                 "enum" -> types += parseEnum()
                 "flags" -> types += parseFlags()
@@ -195,18 +203,23 @@ private class Parser(private val tokens: List<Token>, private val sha256: String
         val interfaceName = identifier("use interface")
         expect(".")
         expect("{")
-        val names = mutableListOf<String>()
+        val items = mutableListOf<WitUseItem>()
         while (!consume("}")) {
-            names += identifier("used type")
+            val sourceName = identifier("used type")
+            val localName = if (consume("as")) identifier("used type alias") else sourceName
+            items += WitUseItem(sourceName, localName)
             consume(",")
         }
         expect(";")
-        return WitUse(interfaceName, names)
+        return WitUse(interfaceName, items)
     }
 
     private fun parseResource(): WitTypeDefinition.Resource {
         expect("resource")
         val name = identifier("resource name")
+        if (consume(";")) {
+            return WitTypeDefinition.Resource(name, constructor = null, methods = emptyList())
+        }
         expect("{")
         var constructor: WitFunction? = null
         val methods = mutableListOf<WitFunction>()
@@ -215,7 +228,10 @@ private class Parser(private val tokens: List<Token>, private val sha256: String
                 check(constructor == null) { "Resource '$name' declares more than one constructor." }
                 constructor = parseFunctionTail("constructor", WitFunction.Kind.CONSTRUCTOR, hasFuncKeyword = false)
             } else {
-                methods += parseFunction(WitFunction.Kind.METHOD)
+                val methodName = identifier("function name")
+                expect(":")
+                val kind = if (consume("static")) WitFunction.Kind.STATIC_METHOD else WitFunction.Kind.METHOD
+                methods += parseFunctionTail(methodName, kind)
             }
         }
         return WitTypeDefinition.Resource(name, constructor, methods)
@@ -253,6 +269,7 @@ private class Parser(private val tokens: List<Token>, private val sha256: String
     private fun parseType(): WitType {
         val token = peek()
         val name = identifier("type")
+        if (token.escaped) return WitType.Named(name)
         return when (name) {
             "bool", "s8", "u8", "s16", "u16", "s32", "u32", "s64", "u64", "f32", "f64", "char", "string" ->
                 WitType.Primitive(name)
@@ -282,11 +299,14 @@ private class Parser(private val tokens: List<Token>, private val sha256: String
             }
 
             "result" -> {
-                expect("<")
-                val ok = if (consume("_")) null else parseType()
-                val error = if (consume(",")) if (consume("_")) null else parseType() else null
-                expect(">")
-                WitType.Result(ok, error)
+                if (consume("<")) {
+                    val ok = if (consume("_")) null else parseType()
+                    val error = if (consume(",")) if (consume("_")) null else parseType() else null
+                    expect(">")
+                    WitType.Result(ok, error)
+                } else {
+                    WitType.Result(null, null)
+                }
             }
 
             "_" -> WitType.UnitType
@@ -343,7 +363,8 @@ private class Parser(private val tokens: List<Token>, private val sha256: String
     }
 
     private fun consume(text: String): Boolean {
-        if (peek().text != text) return false
+        val token = peek()
+        if (token.escaped || token.text != text) return false
         index++
         return true
     }

@@ -284,6 +284,56 @@ class CoreCliRegressionTest {
         }
     }
 
+    @Test
+    fun `invalid CLI arguments report clean ProgramResult errors`() = withCoreCliDirectory { root ->
+        val input = File(root, "plugin.wasm").apply { writeCoreWasmFixture() }
+        val key = File(root, "ed25519_private.key").apply {
+            writeText(ManifestKeyGenerator.generate().privateKeyHex)
+        }
+
+        val describeCommand = AotProfilesDescribe()
+        val describeEcho = describeCommand.captureEcho()
+        assertEquals(
+            1,
+            assertFailsWith<ProgramResult> {
+                describeCommand.parse(listOf("unknown-profile-id"))
+            }.statusCode,
+        )
+        assertTrue(describeEcho.toString().contains("Error:"), describeEcho.toString())
+
+        val toolCommand = ToolDownload()
+        val toolEcho = toolCommand.captureEcho()
+        assertEquals(
+            1,
+            assertFailsWith<ProgramResult> {
+                toolCommand.parse(listOf("--tool", "unknown-tool"))
+            }.statusCode,
+        )
+        assertTrue(toolEcho.toString().contains("Error:"), toolEcho.toString())
+
+        val compileCommand = Compile()
+        val compileEcho = compileCommand.captureEcho()
+        assertEquals(
+            1,
+            assertFailsWith<ProgramResult> {
+                compileCommand.parse(listOf("--input", input.absolutePath, "--name", "bad/name"))
+            }.statusCode,
+        )
+        assertTrue(compileEcho.toString().contains("Error:"), compileEcho.toString())
+
+        val buildCommand = Build()
+        val buildEcho = buildCommand.captureEcho()
+        assertEquals(
+            1,
+            assertFailsWith<ProgramResult> {
+                buildCommand.parse(
+                    listOf("--input", input.absolutePath, "--key", key.absolutePath, "--plugin-id", "bad/id"),
+                )
+            }.statusCode,
+        )
+        assertTrue(buildEcho.toString().contains("Error:"), buildEcho.toString())
+    }
+
     private companion object {
         const val SENTINEL_NAME = "wasmline-regression-sentinel.txt"
     }

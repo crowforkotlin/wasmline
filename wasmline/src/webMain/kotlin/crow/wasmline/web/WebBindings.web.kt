@@ -187,6 +187,9 @@ internal expect fun webBytesCopyIn(bytes: WebBytes, source: ByteArray, sourceOff
 /** Current epoch time in milliseconds (`Date.now()`). */
 internal expect fun webNowMillis(): Double
 
+/** Monotonic high-resolution timestamp in milliseconds (`performance.now()`). */
+internal expect fun webMonotonicMillis(): Double
+
 /** Returns [size] bytes from the platform cryptographic random source. */
 internal expect fun webSecureRandomBytes(size: Int): ByteArray
 

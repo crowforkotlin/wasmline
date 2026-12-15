@@ -17,6 +17,7 @@
 
 package crow.wasmline.cli
 
+import com.github.ajalt.clikt.core.ProgramResult
 import com.github.ajalt.clikt.core.parse
 import okio.Buffer
 import org.junit.Test
@@ -116,9 +117,10 @@ class GenerateKeyPairTest {
             privateKeyFile.writeText("existing-private")
             publicKeyFile.writeText("existing-public")
 
-            assertFailsWith<IllegalStateException> {
+            val result = assertFailsWith<ProgramResult> {
                 runCommand("--save", "-o", outputDirectory.absolutePath)
             }
+            assertEquals(1, result.statusCode)
 
             assertEquals("existing-private", privateKeyFile.readText())
             assertEquals("existing-public", publicKeyFile.readText())

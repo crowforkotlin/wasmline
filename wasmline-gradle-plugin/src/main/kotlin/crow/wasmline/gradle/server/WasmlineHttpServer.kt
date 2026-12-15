@@ -7,6 +7,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.cio.CIO
+import io.ktor.server.engine.connector
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.http.content.LocalFileContent
 import io.ktor.server.response.header
@@ -14,8 +15,12 @@ import io.ktor.server.response.respond
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.gradle.api.GradleException
 import org.gradle.api.logging.Logger
 import java.io.File
+import java.net.InetAddress
 
 /**
  * Lightweight HTTP server that serves wasmline build artifacts (.wlm, .wasm,
@@ -48,11 +53,19 @@ internal object WasmlineHttpServer {
      */
     fun startBlocking(serveDirectory: File, host: String, port: Int, logger: Logger) {
         if (!serveDirectory.isDirectory) {
-            logger.error("Serve directory does not exist or is not a directory: ${serveDirectory.absolutePath}")
-            return
+            throw GradleException(
+                "Serve directory does not exist or is not a directory: ${serveDirectory.absolutePath}",
+            )
         }
 
         val root = serveDirectory.toPath().toAbsolutePath().normalize()
+
+        if (!isLoopbackHost(host)) {
+            logger.warn(
+                "Wasmline HTTP server is binding to non-loopback address '$host'. " +
+                    "Artifacts in $root will be reachable from other hosts on the network.",
+            )
+        }
 
         logger.lifecycle("========== Wasmline Server Deploy ==========")
         logger.lifecycle("Serving artifacts from: $root")
@@ -60,11 +73,24 @@ internal object WasmlineHttpServer {
         logger.lifecycle("Press Ctrl+C to stop the server.")
         logger.lifecycle("=============================================")
 
-        embeddedServer(CIO, host = host, port = port) {
+        embeddedServer(
+            factory = CIO,
+            configure = {
+                connector {
+                    this.host = host
+                    this.port = port
+                }
+                connectionIdleTimeoutSeconds = CONNECTION_IDLE_TIMEOUT_SECONDS
+                shutdownGracePeriod = SHUTDOWN_GRACE_PERIOD_MS
+                shutdownTimeout = SHUTDOWN_TIMEOUT_MS
+            },
+        ) {
             routing {
                 // Index page: list every file below the serve directory, including nested package objects.
                 get("/") {
-                    val files = WasmlineArtifactServing.listServedFiles(root)
+                    val files = withContext(Dispatchers.IO) {
+                        WasmlineArtifactServing.listServedFiles(root)
+                    }
                     val rootFile = root.toFile()
 
                     val html = buildString {
@@ -119,10 +145,20 @@ internal object WasmlineHttpServer {
         }.start(wait = true)
     }
 
+    internal fun isLoopbackHost(host: String): Boolean {
+        val normalized = host.trim().lowercase().removeSurrounding("[", "]")
+        if (normalized == "localhost" || normalized == "127.0.0.1" || normalized == "::1") return true
+        return runCatching { InetAddress.getByName(normalized).isLoopbackAddress }.getOrDefault(false)
+    }
+
     private fun contentTypeFor(extension: String): ContentType = when (extension) {
         "wasm", "wlm", "cwasm", "pwasm" -> ContentType.Application.OctetStream
         "json" -> ContentType.Application.Json
         "zip" -> ContentType.Application.Zip
         else -> ContentType.Application.OctetStream
     }
+
+    private const val CONNECTION_IDLE_TIMEOUT_SECONDS = 30
+    private const val SHUTDOWN_GRACE_PERIOD_MS = 1_000L
+    private const val SHUTDOWN_TIMEOUT_MS = 5_000L
 }

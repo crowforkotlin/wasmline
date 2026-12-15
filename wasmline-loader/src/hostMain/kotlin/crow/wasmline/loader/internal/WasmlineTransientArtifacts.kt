@@ -1,8 +1,10 @@
 package crow.wasmline.loader.internal
 
 import crow.wasmline.WasmlineLog
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * Tracks artifact files that the loader materialized only so the runtime could open them.
@@ -18,19 +20,36 @@ import kotlinx.coroutines.sync.withLock
 internal object WasmlineTransientArtifacts {
     private val lock = Mutex()
     private val paths = mutableMapOf<String, String>()
+    private val platformKeys = mutableSetOf<String>()
 
     /** Records [path] and its staging [directoryPath] so both are deleted after the load. */
     suspend fun register(path: String, directoryPath: String) {
-        lock.withLock { paths[path] = directoryPath }
+        withContext(NonCancellable) {
+            lock.withLock { paths[path] = directoryPath }
+        }
+    }
+
+    /** Records a platform in-memory cache [key] that must be evicted after the load completes. */
+    suspend fun registerPlatformTransient(key: String) {
+        withContext(NonCancellable) {
+            lock.withLock { platformKeys.add(key) }
+        }
     }
 
     /** Deletes [path] and its empty staging directory when it was registered; other paths are ignored. */
     suspend fun deleteIfTransient(path: String) {
-        val directoryPath = lock.withLock { paths.remove(path) } ?: return
-        if (hostDeleteFile(path)) {
-            hostDeleteFile(directoryPath)
-            return
+        withContext(NonCancellable) {
+            val isPlatformTransient = lock.withLock { platformKeys.remove(path) }
+            if (isPlatformTransient) {
+                evictPlatformResolvedArtifact(path)
+                return@withContext
+            }
+            val directoryPath = lock.withLock { paths.remove(path) } ?: return@withContext
+            if (hostDeleteFile(path)) {
+                hostDeleteFile(directoryPath)
+                return@withContext
+            }
+            WasmlineLog.logger?.debug("[WasmlineTransientArtifacts] Staged artifact could not be removed: $path")
         }
-        WasmlineLog.logger?.debug("[WasmlineTransientArtifacts] Staged artifact could not be removed: $path")
     }
 }

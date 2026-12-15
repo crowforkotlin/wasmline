@@ -72,11 +72,11 @@ internal class Compile : CliktCommand(name = "compile") {
     private val wasmToolsVersion by option("--wasm-tools-version").default(ToolchainCatalog.WASM_TOOLS_VERSION)
 
     override fun run() = runBlocking {
-        val productName = name ?: inputFile.nameWithoutExtension
-        val safeProductName = requirePathSegment(productName, "name")
-        val safeVersion = requirePathSegment(version, "version")
-        val destination = File(outputRoot, "$safeProductName-$safeVersion")
         try {
+            val productName = name ?: inputFile.nameWithoutExtension
+            val safeProductName = requirePathSegment(productName, "name")
+            val safeVersion = requirePathSegment(version, "version")
+            val destination = File(outputRoot, "$safeProductName-$safeVersion")
             val invocation = resolveInvocation()
             val resolution = resolveCliAotSelection(parseCliAotSelection(aotGenerations), targets)
             val support = CliAotBuildSupport(::echo)
@@ -137,6 +137,7 @@ internal class Compile : CliktCommand(name = "compile") {
                 echo("AOT build record written to: ${File(destination, recordFile.name).absolutePath}")
             }
         } catch (error: Exception) {
+            if (error is ProgramResult) throw error
             echo("Error: ${error.message}", err = true)
             throw ProgramResult(1)
         }

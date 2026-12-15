@@ -33,10 +33,22 @@ ktlint_version() {
   "$1" --version 2>/dev/null | sed -nE 's/.*([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' | head -n 1 || true
 }
 
+sha256_file() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" | awk '{print $1}'
+  else
+    wasmline_status ERR "ktlint" "sha256sum or shasum is required to verify ktlint."
+    return 1
+  fi
+}
+
 resolve_ktlint() {
   local expected_version="$1"
+  local expected_sha256="$2"
 
-  local path_ktlint actual_version
+  local path_ktlint actual_version actual_sha256
   path_ktlint="$(command -v ktlint || true)"
   if [[ -n "$path_ktlint" ]]; then
     actual_version="$(ktlint_version "$path_ktlint")"
@@ -51,10 +63,16 @@ resolve_ktlint() {
   cache_dir="${WASMLINE_BUILD_ROOT}/tools/ktlint/${expected_version}"
   cached_ktlint="${cache_dir}/ktlint"
   if [[ -x "$cached_ktlint" ]]; then
-    actual_version="$(ktlint_version "$cached_ktlint")"
-    if [[ "$actual_version" == "$expected_version" ]]; then
-      printf '%s\n' "$cached_ktlint"
-      return
+    actual_sha256="$(sha256_file "$cached_ktlint")"
+    if [[ "$actual_sha256" == "$expected_sha256" ]]; then
+      actual_version="$(ktlint_version "$cached_ktlint")"
+      if [[ "$actual_version" == "$expected_version" ]]; then
+        printf '%s\n' "$cached_ktlint"
+        return
+      fi
+    else
+      wasmline_status INFO "ktlint" "Cached binary checksum mismatch; re-downloading ${expected_version}."
+      rm -f "$cached_ktlint"
     fi
   fi
 
@@ -71,6 +89,15 @@ resolve_ktlint() {
     --output "$temporary_ktlint"; then
     rm -f "$temporary_ktlint"
     wasmline_status ERR "ktlint" "Download failed for ${expected_version}."
+    return 1
+  fi
+  actual_sha256="$(sha256_file "$temporary_ktlint")" || {
+    rm -f "$temporary_ktlint"
+    return 1
+  }
+  if [[ "$actual_sha256" != "$expected_sha256" ]]; then
+    rm -f "$temporary_ktlint"
+    wasmline_status ERR "ktlint" "SHA-256 mismatch for ${expected_version}: expected ${expected_sha256}, got ${actual_sha256:-unknown}."
     return 1
   fi
   chmod +x "$temporary_ktlint"
@@ -118,7 +145,8 @@ if ((${#WASMLINE_LINT_FILES[@]} == 0)); then
 fi
 
 KTLINT_VERSION="$(wasmline_version ktlint_version)"
-KTLINT_BINARY="$(resolve_ktlint "$KTLINT_VERSION")"
+KTLINT_SHA256="$(wasmline_version ktlint_sha256)"
+KTLINT_BINARY="$(resolve_ktlint "$KTLINT_VERSION" "$KTLINT_SHA256")"
 
 wasmline_title ""
 wasmline_status INFO "ktlint" "Using ${KTLINT_VERSION} from ${KTLINT_BINARY}."

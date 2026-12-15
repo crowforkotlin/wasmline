@@ -33,6 +33,7 @@ internal class CoreWasmSessionImpl(
     private var invoking = false
     private var importCallback = false
     private var memoryAccess = false
+    private var activeCallbackMemoryOps = 0
 
     override val isClosed: Boolean get() = lock.withLock { closed }
     override val memory: RawMemory?
@@ -45,9 +46,21 @@ internal class CoreWasmSessionImpl(
         }
 
     fun attach(session: CoreWasmBackendSession) {
-        lock.withLock {
+        val closeImmediately = lock.withLock {
             check(backend == null) { "Core Wasm backend session is already attached." }
-            backend = session
+            if (closed) {
+                true
+            } else {
+                backend = session
+                false
+            }
+        }
+        if (closeImmediately) {
+            try {
+                session.close()
+            } finally {
+                onClosed(this)
+            }
         }
     }
 
@@ -126,6 +139,7 @@ internal class CoreWasmSessionImpl(
             )
         } finally {
             lock.withLock { invoking = false }
+            finishDeferredCloseIfReady()
         }
     }
 
@@ -151,18 +165,31 @@ internal class CoreWasmSessionImpl(
         }
         blocked?.let { return it }
 
-        var active = true
+        var callbackActive = true
         val callbackMemory = backendMemory?.let { memory ->
             RawMemoryImpl(
                 backend = memory,
                 beginOperation = {
-                    when {
-                        !active -> WasmlineFailure(WasmlineErrorCode.SESSION_CLOSED, "Core Wasm import memory is no longer available.")
-                        isClosed -> WasmlineFailure(WasmlineErrorCode.SESSION_CLOSED, "Core Wasm session is closed.")
-                        else -> null
+                    lock.withLock {
+                        when {
+                            !callbackActive -> WasmlineFailure(
+                                WasmlineErrorCode.SESSION_CLOSED,
+                                "Core Wasm import memory is no longer available.",
+                            )
+
+                            closed -> WasmlineFailure(WasmlineErrorCode.SESSION_CLOSED, "Core Wasm session is closed.")
+
+                            else -> {
+                                activeCallbackMemoryOps += 1
+                                null
+                            }
+                        }
                     }
                 },
-                endOperation = {},
+                endOperation = {
+                    lock.withLock { activeCallbackMemoryOps -= 1 }
+                    finishDeferredCloseIfReady()
+                },
             )
         }
         val context = object : RawImportContext {
@@ -196,8 +223,11 @@ internal class CoreWasmSessionImpl(
                 "Raw import '${import.module}.${import.name}' failed: ${failure.message ?: failure}",
             )
         } finally {
-            active = false
-            lock.withLock { importCallback = false }
+            lock.withLock {
+                callbackActive = false
+                importCallback = false
+            }
+            finishDeferredCloseIfReady()
         }
     }
 
@@ -207,7 +237,11 @@ internal class CoreWasmSessionImpl(
                 null
             } else {
                 closed = true
-                backend.also { backend = null }
+                if (hasActiveOperations()) {
+                    null
+                } else {
+                    backend.also { backend = null }
+                }
             }
         } ?: return
         try {
@@ -233,6 +267,24 @@ internal class CoreWasmSessionImpl(
 
     private fun endExternalMemoryAccess() {
         lock.withLock { memoryAccess = false }
+        finishDeferredCloseIfReady()
+    }
+
+    private fun hasActiveOperations(): Boolean = invoking || importCallback || memoryAccess || activeCallbackMemoryOps > 0
+
+    private fun finishDeferredCloseIfReady() {
+        val toClose = lock.withLock {
+            if (closed && !hasActiveOperations()) {
+                backend.also { backend = null }
+            } else {
+                null
+            }
+        } ?: return
+        try {
+            toClose.close()
+        } finally {
+            onClosed(this)
+        }
     }
 }
 

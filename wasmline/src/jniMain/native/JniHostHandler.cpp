@@ -15,7 +15,14 @@
 JniHostHandler::JniHostHandler(JNIEnv *env, jobject dispatcher) {
     if (!env || !dispatcher || env->GetJavaVM(&jvm) != JNI_OK || !jvm) return;
     javaDispatcherRef = env->NewGlobalRef(dispatcher);
-    if (!javaDispatcherRef) return;
+    if (!javaDispatcherRef || env->ExceptionCheck()) {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        if (javaDispatcherRef) {
+            env->DeleteGlobalRef(javaDispatcherRef);
+            javaDispatcherRef = nullptr;
+        }
+        return;
+    }
 
     jclass cls = env->GetObjectClass(dispatcher);
     if (!cls) {
@@ -100,11 +107,19 @@ std::string JniHostHandler::onOutboundInvoke(const std::string_view action, cons
 
     const std::string actionText(action);
     jstring jAction = newJavaStringFromUtf8(env, actionText);
-    jbyteArray jPayload = env->NewByteArray((jsize)payload.size());
-    if (!jAction || !jPayload) {
-        if (jAction) env->DeleteLocalRef(jAction);
-        if (jPayload) env->DeleteLocalRef(jPayload);
+    if (!jAction || env->ExceptionCheck()) {
         if (env->ExceptionCheck()) env->ExceptionClear();
+        if (jAction) env->DeleteLocalRef(jAction);
+        detach();
+        return wasmline::WasmlineResponseCodec::failure(
+            wasmline::WasmlineErrorCode::TRANSPORT_FAILURE,
+            "Wasmline could not allocate JNI outbound arguments.");
+    }
+    jbyteArray jPayload = env->NewByteArray((jsize)payload.size());
+    if (!jPayload || env->ExceptionCheck()) {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        env->DeleteLocalRef(jAction);
+        if (jPayload) env->DeleteLocalRef(jPayload);
         detach();
         return wasmline::WasmlineResponseCodec::failure(
             wasmline::WasmlineErrorCode::TRANSPORT_FAILURE,

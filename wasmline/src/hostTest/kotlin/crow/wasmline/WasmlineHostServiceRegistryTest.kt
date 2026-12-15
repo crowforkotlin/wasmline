@@ -67,11 +67,11 @@ class WasmlineHostServiceRegistryTest {
             registerAll(bridge("example.Service#call") { byteArrayOf() })
         }
         val raw = WasmlineHostServiceRegistry().apply {
-            registerRaw { _, payload -> WasmlineCallResult.Success(payload) }
+            registerRaw({ _, payload -> WasmlineCallResult.Success(payload) })
         }
 
         assertFailsWith<IllegalStateException> {
-            generated.registerRaw { _, payload -> WasmlineCallResult.Success(payload) }
+            generated.registerRaw({ _, payload -> WasmlineCallResult.Success(payload) })
         }
         assertFailsWith<IllegalStateException> {
             raw.registerAll(bridge("example.Service#call") { byteArrayOf() })
@@ -112,6 +112,48 @@ class WasmlineHostServiceRegistryTest {
         )
         assertEquals(WasmlineErrorCode.HANDLER_FAILED, handlerFailure.failure.code)
         assertEquals("handler boom", handlerFailure.failure.message)
+    }
+
+    @Test
+    fun failedDispatcherInstallationRollsBackRegistrationAndAllowsRetry() {
+        val registry = WasmlineHostServiceRegistry()
+        var installAttempts = 0
+
+        assertFailsWith<IllegalStateException> {
+            registry.registerAll(bridge("example.Service#call") { byteArrayOf(1) }) {
+                installAttempts += 1
+                error("outbound install failed")
+            }
+        }
+        assertEquals(1, installAttempts)
+
+        val installed = registry.registerAll(bridge("example.Service#call") { byteArrayOf(7) }) {
+            installAttempts += 1
+        }
+        assertTrue(installed)
+        assertEquals(2, installAttempts)
+        assertContentEquals(byteArrayOf(7), success(registry.dispatcher.dispatch("example.Service#call", byteArrayOf())))
+    }
+
+    @Test
+    fun failedRawDispatcherInstallationRollsBackRegistrationAndAllowsRetry() {
+        val registry = WasmlineHostServiceRegistry()
+        var installAttempts = 0
+
+        assertFailsWith<IllegalStateException> {
+            registry.registerRaw({ _, payload -> WasmlineCallResult.Success(payload) }) {
+                installAttempts += 1
+                error("raw outbound install failed")
+            }
+        }
+        assertEquals(1, installAttempts)
+
+        val installed = registry.registerRaw({ _, payload -> WasmlineCallResult.Success(payload) }) {
+            installAttempts += 1
+        }
+        assertTrue(installed)
+        assertEquals(2, installAttempts)
+        assertContentEquals(byteArrayOf(9), success(registry.dispatcher.dispatch("any", byteArrayOf(9))))
     }
 
     private fun bridge(action: String, handler: (ByteArray) -> ByteArray): WasmlineGeneratedBridge = bridge(action to handler)

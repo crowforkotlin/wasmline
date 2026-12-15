@@ -1,9 +1,11 @@
 package crow.wasmline.loader.internal
 
+import okio.FileSystem
 import okio.Path
 
-/**
- * Native temporary directories are per-user on Apple platforms and Android.
- * The Linux native host keeps the platform directory mode.
- */
-internal actual fun hardenTransientDirectory(directory: Path) = Unit
+/** Creates a transient directory with owner-only permissions on POSIX native targets. */
+internal actual fun createHardenedTransientDirectory(fileSystem: FileSystem, directory: Path) {
+    createNativeHardenedTransientDirectory(fileSystem, directory)
+}
+
+internal expect fun createNativeHardenedTransientDirectory(fileSystem: FileSystem, directory: Path)

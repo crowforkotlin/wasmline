@@ -190,6 +190,8 @@ internal actual fun webBytesCopyIn(bytes: WebBytes, source: ByteArray, sourceOff
 
 internal actual fun webNowMillis(): Double = rawNowMillis()
 
+internal actual fun webMonotonicMillis(): Double = rawMonotonicMillis()
+
 internal actual fun webSecureRandomBytes(size: Int): ByteArray {
     require(size >= 0) { "Random byte count must not be negative." }
     val result = ByteArray(size)
@@ -297,6 +299,9 @@ private fun rawMemoryByteSize(memory: JsAny): Double = js("memory.buffer.byteLen
 private fun rawMemoryGrow(memory: JsAny, deltaPages: Int): Double = js("memory.grow(deltaPages)")
 
 private fun rawNowMillis(): Double = js("Date.now()")
+
+private fun rawMonotonicMillis(): Double =
+    js("(typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now()")
 
 private fun rawCryptoGetRandomValues(array: JsAny): Unit = js("crypto.getRandomValues(array)")
 

@@ -196,8 +196,7 @@ internal object WasmlineArtifactStaging {
     fun transientDirectory(fileSystem: FileSystem): Path? = runCatching {
         val directory = FileSystem.SYSTEM_TEMPORARY_DIRECTORY /
             "$TRANSIENT_DIRECTORY_PREFIX${Random.nextLong().toULong().toString(16)}"
-        fileSystem.createDirectories(directory, mustCreate = true)
-        hardenTransientDirectory(directory)
+        createHardenedTransientDirectory(fileSystem, directory)
         directory
     }.onFailure { error ->
         WasmlineLog.logger?.warn("[WasmlineArtifactStaging] Transient directory is unavailable: ${error.message}")
@@ -259,8 +258,8 @@ internal object WasmlineArtifactStaging {
     private const val TRANSIENT_DIRECTORY_PREFIX: String = "wasmline-transient-"
 }
 
-/** Restricts a freshly created transient directory to the current user where the host supports it. */
-internal expect fun hardenTransientDirectory(directory: Path)
+/** Creates a transient directory restricted to the current user where the host supports it. */
+internal expect fun createHardenedTransientDirectory(fileSystem: FileSystem, directory: Path)
 
 /**
  * Reports the outcome of staging one artifact file, including the verified bytes

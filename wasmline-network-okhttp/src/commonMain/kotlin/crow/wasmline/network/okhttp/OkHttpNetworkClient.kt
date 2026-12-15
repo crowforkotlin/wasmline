@@ -10,7 +10,9 @@ import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import okio.Buffer
 import okio.IOException
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -33,12 +35,30 @@ import kotlin.coroutines.resumeWithException
  * @param client Optional pre-configured [OkHttpClient] for connection pooling,
  *               custom timeouts, interceptors, etc.
  */
-class OkHttpNetworkClient(private val client: OkHttpClient = OkHttpClient()) : WasmlineNetworkClient {
+class OkHttpNetworkClient internal constructor(private val client: OkHttpClient, private val maxFetchBytes: Long) : WasmlineNetworkClient {
+
+    constructor(client: OkHttpClient = defaultOkHttpClient()) : this(client, DEFAULT_MAX_FETCH_BYTES)
+
+    init {
+        require(maxFetchBytes > 0) { "maxFetchBytes must be positive" }
+    }
 
     override suspend fun fetch(url: String): WasmlineHttpResponse = execute(url) { response ->
+        val source = response.body.source()
+        val out = Buffer()
+        var total = 0L
+        while (true) {
+            val toRead = minOf(STREAM_BUFFER_SIZE.toLong(), maxFetchBytes - total + 1L)
+            val read = source.read(out, toRead)
+            if (read == -1L) break
+            total += read
+            if (total > maxFetchBytes) {
+                throw IOException("HTTP response from '$url' exceeded the maximum fetch size of $maxFetchBytes bytes.")
+            }
+        }
         WasmlineHttpResponse(
             statusCode = response.code,
-            bytes = response.body.bytes(),
+            bytes = out.readByteArray(),
         )
     }
 
@@ -72,8 +92,9 @@ class OkHttpNetworkClient(private val client: OkHttpClient = OkHttpClient()) : W
                     try {
                         val result = response.use(transform)
                         if (continuation.isActive) continuation.resume(result)
-                    } catch (error: Exception) {
+                    } catch (error: Throwable) {
                         if (continuation.isActive) continuation.resumeWithException(error)
+                        if (error is Error) throw error
                     }
                 }
             },
@@ -82,10 +103,18 @@ class OkHttpNetworkClient(private val client: OkHttpClient = OkHttpClient()) : W
 
     private companion object {
         const val STREAM_BUFFER_SIZE: Int = 64 * 1024
+        const val DEFAULT_MAX_FETCH_BYTES: Long = 16L * 1024L * 1024L
     }
 }
+
+internal fun defaultOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
+    .followSslRedirects(false)
+    .connectTimeout(30, TimeUnit.SECONDS)
+    .readTimeout(60, TimeUnit.SECONDS)
+    .callTimeout(120, TimeUnit.SECONDS)
+    .build()
 
 /**
  * Factory function for creating an [OkHttpNetworkClient].
  */
-fun okHttpNetworkClient(client: OkHttpClient = OkHttpClient()): WasmlineNetworkClient = OkHttpNetworkClient(client)
+fun okHttpNetworkClient(client: OkHttpClient = defaultOkHttpClient()): WasmlineNetworkClient = OkHttpNetworkClient(client)

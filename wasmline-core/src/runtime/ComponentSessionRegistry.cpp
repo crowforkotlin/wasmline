@@ -92,7 +92,7 @@ namespace wasmline {
 
             session = create(artifactKey, artifactKey);
             if (!session) return nullptr;
-            pendingImplicitSessions_.emplace(artifactKey, PendingSession{session, std::this_thread::get_id()});
+            pendingImplicitSessions_.emplace(artifactKey, PendingSession{artifactKey, session, std::this_thread::get_id()});
             break;
         }
 
@@ -179,7 +179,7 @@ namespace wasmline {
                 return false;
             }
             if (!session->setComponentHostHandler(std::move(handler))) return false;
-            pendingImplicitSessions_.emplace(artifactKey, PendingSession{session, std::this_thread::get_id()});
+            pendingImplicitSessions_.emplace(artifactKey, PendingSession{artifactKey, session, std::this_thread::get_id()});
             break;
         }
 
@@ -220,7 +220,7 @@ namespace wasmline {
             session = create(artifactKey, instanceKey);
             if (!session) return false;
             if (!session->setComponentHostHandler(std::move(handler))) return false;
-            pendingExplicitSessions_.emplace(instanceKey, PendingSession{session, std::this_thread::get_id()});
+            pendingExplicitSessions_.emplace(instanceKey, PendingSession{artifactKey, session, std::this_thread::get_id()});
         }
 
         bool initialized = false;
@@ -291,12 +291,13 @@ namespace wasmline {
         std::vector<std::shared_ptr<ComponentSession>> detached;
         {
             std::unique_lock<std::shared_mutex> lock(mutex_);
+            bool removedPending = false;
             if (const auto pending = pendingImplicitSessions_.find(artifactKey); pending != pendingImplicitSessions_.end()) {
                 detached.push_back(std::move(pending->second.session));
                 pendingImplicitSessions_.erase(pending);
-                creationSignal_.notify_all();
+                removedPending = true;
             }
-            detached.reserve(2 + explicitSessions_.size());
+            detached.reserve(2 + explicitSessions_.size() + pendingExplicitSessions_.size());
             const auto implicit = implicitSessions_.find(artifactKey);
             if (implicit != implicitSessions_.end()) {
                 detached.push_back(std::move(implicit->second));
@@ -310,6 +311,16 @@ namespace wasmline {
                     ++session;
                 }
             }
+            for (auto pending = pendingExplicitSessions_.begin(); pending != pendingExplicitSessions_.end();) {
+                if (pending->second.artifactKey == artifactKey) {
+                    detached.push_back(std::move(pending->second.session));
+                    pending = pendingExplicitSessions_.erase(pending);
+                    removedPending = true;
+                } else {
+                    ++pending;
+                }
+            }
+            if (removedPending) creationSignal_.notify_all();
         }
         return detached;
     }

@@ -66,17 +66,18 @@ def main() -> int:
             if library.suffix not in {".so", ".dylib", ".dll"}:
                 continue
             checked += 1
-            others = embedded_versions(library, expected) - {expected}
-            if expected not in embedded_versions(library, expected) or others:
-                mismatched.append((library.relative_to(root), embedded_versions(library, expected)))
+            found = embedded_versions(library, expected)
+            if found != {expected}:
+                mismatched.append((library.relative_to(root), found))
 
     if mismatched:
-        for path, values in mismatched:
-            parser.exit(
-                1,
-                f"{path}: embedded release versions {sorted(values)} "
-                f"do not match versions.json {expected!r}. Rebuild the engine assets.\n",
-            )
+        lines = [
+            f"{path}: embedded release versions {sorted(values)} "
+            f"do not match versions.json {expected!r}."
+            for path, values in mismatched
+        ]
+        lines.append("Rebuild the engine assets.")
+        parser.exit(1, "\n".join(lines) + "\n")
     if checked == 0:
         parser.exit(1, "No engine assets were found; build them before releasing.\n")
     print(f"Checked {checked} engine assets for Wasmline {expected}.")

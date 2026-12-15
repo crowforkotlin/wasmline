@@ -17,6 +17,7 @@
 package crow.wasmline.cli
 
 import com.github.ajalt.clikt.core.CliktCommand
+import com.github.ajalt.clikt.core.ProgramResult
 import com.github.ajalt.clikt.parameters.options.default
 import com.github.ajalt.clikt.parameters.options.flag
 import com.github.ajalt.clikt.parameters.options.help
@@ -53,38 +54,44 @@ internal class GenerateKeyPair(private val out: PrintStream = System.out) : Clik
         .help("Output directory for key files. Default: $DEFAULT_OUTPUT_DIR")
 
     override fun run() {
-        val keyPair = ManifestKeyGenerator.generate()
-        val publicKeyHex = keyPair.publicKeyHex
-        val privateKeyHex = keyPair.privateKeyHex
+        try {
+            val keyPair = ManifestKeyGenerator.generate()
+            val publicKeyHex = keyPair.publicKeyHex
+            val privateKeyHex = keyPair.privateKeyHex
 
-        if (!save) {
+            if (!save) {
+                out.println(
+                    """
+      |ALGORITHM: Ed25519
+      |PUBLIC KEY: $publicKeyHex
+      |PRIVATE KEY: $privateKeyHex
+                    """.trimMargin(),
+                )
+                return
+            }
+
+            if (!outputDir.exists()) outputDir.mkdirs()
+            val privateKeyFile = File(outputDir, PRIVATE_KEY_FILE_NAME)
+            val publicKeyFile = File(outputDir, PUBLIC_KEY_FILE_NAME)
+            check(force || (!privateKeyFile.exists() && !publicKeyFile.exists())) {
+                "Refusing to overwrite existing signing keys in ${outputDir.absolutePath}. " +
+                    "Remove both key files explicitly to rotate the signing identity, or pass --force."
+            }
+            PersistentKeyFiles.writePrivateKey(privateKeyFile, privateKeyHex)
+            publicKeyFile.writeText(publicKeyHex)
             out.println(
                 """
       |ALGORITHM: Ed25519
       |PUBLIC KEY: $publicKeyHex
-      |PRIVATE KEY: $privateKeyHex
                 """.trimMargin(),
             )
-            return
+            out.println("Private key saved to: ${privateKeyFile.absolutePath}")
+            out.println("Public key saved to: ${publicKeyFile.absolutePath}")
+        } catch (error: Exception) {
+            if (error is ProgramResult) throw error
+            echo("Error: ${error.message}", err = true)
+            throw ProgramResult(1)
         }
-
-        if (!outputDir.exists()) outputDir.mkdirs()
-        val privateKeyFile = File(outputDir, PRIVATE_KEY_FILE_NAME)
-        val publicKeyFile = File(outputDir, PUBLIC_KEY_FILE_NAME)
-        check(force || (!privateKeyFile.exists() && !publicKeyFile.exists())) {
-            "Refusing to overwrite existing signing keys in ${outputDir.absolutePath}. " +
-                "Remove both key files explicitly to rotate the signing identity, or pass --force."
-        }
-        PersistentKeyFiles.writePrivateKey(privateKeyFile, privateKeyHex)
-        publicKeyFile.writeText(publicKeyHex)
-        out.println(
-            """
-      |ALGORITHM: Ed25519
-      |PUBLIC KEY: $publicKeyHex
-            """.trimMargin(),
-        )
-        out.println("Private key saved to: ${privateKeyFile.absolutePath}")
-        out.println("Public key saved to: ${publicKeyFile.absolutePath}")
     }
 
     /**

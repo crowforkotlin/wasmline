@@ -181,7 +181,7 @@ internal fun IrValueParameterBuilder.initDefaults(original: IrElement) {
  * use `UNDEFINED_OFFSET`. Make sure we don't propagate this further into generated code; that
  * causes LLVM code generation to fail.
  */
-private fun Int.toSyntheticIfUnknown(): Int = when (this) {
+internal fun Int.toSyntheticIfUnknown(): Int = when (this) {
     UNDEFINED_OFFSET -> SYNTHETIC_OFFSET
     else -> this
 }

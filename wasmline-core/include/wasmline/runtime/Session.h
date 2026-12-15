@@ -31,8 +31,8 @@ namespace wasmline {
         /** Invokes the Core Wasmline entry point. */
         std::string invokeInbound(const char* action, size_t actionLen, const char* data, size_t dataLen);
 
-        /** Sets the handler for outbound host calls. */
-        void setOutboundHandler(std::unique_ptr<OutboundHandler> handler);
+        /** Sets the handler for outbound host calls, rejecting rebinding from an active callback. */
+        bool setOutboundHandler(std::unique_ptr<OutboundHandler> handler);
 
     private:
         struct {

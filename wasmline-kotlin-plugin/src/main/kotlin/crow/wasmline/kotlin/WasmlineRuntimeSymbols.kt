@@ -3,6 +3,7 @@ package crow.wasmline.kotlin
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.ir.declarations.IrClass
 import org.jetbrains.kotlin.ir.declarations.IrConstructor
+import org.jetbrains.kotlin.ir.declarations.IrDeclarationParent
 import org.jetbrains.kotlin.ir.declarations.IrFunction
 import org.jetbrains.kotlin.ir.declarations.IrParameterKind
 import org.jetbrains.kotlin.ir.declarations.IrSimpleFunction
@@ -14,8 +15,10 @@ import org.jetbrains.kotlin.ir.types.IrSimpleType
 import org.jetbrains.kotlin.ir.types.IrType
 import org.jetbrains.kotlin.ir.types.classifierOrNull
 import org.jetbrains.kotlin.ir.types.typeWith
+import org.jetbrains.kotlin.ir.util.classId
 import org.jetbrains.kotlin.ir.util.defaultType
 import org.jetbrains.kotlin.ir.util.fqNameWhenAvailable
+import org.jetbrains.kotlin.ir.util.packageFqName
 import org.jetbrains.kotlin.name.CallableId
 import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.FqName
@@ -245,13 +248,23 @@ internal class WasmlineRuntimeSymbols(private val pluginContext: IrPluginContext
 
     fun serializationFactoryType(): IrType = serializationFactoryClass.owner.defaultType
 
-    fun bridgeClassName(contract: IrClass): Name = Name.identifier("${contract.name.identifier}_WasmlineBridge")
+    fun bridgeClassName(contract: IrClass): Name {
+        val relativeName = contract.classId?.relativeClassName?.asString()?.replace('.', '_')
+            ?: buildList {
+                var current: IrDeclarationParent? = contract
+                while (current is IrClass) {
+                    add(current.name.identifier)
+                    current = current.parent
+                }
+            }.asReversed().joinToString("_")
+        return Name.identifier("${relativeName}_WasmlineBridge")
+    }
 
     fun bridgeClassSymbol(contract: IrClass): IrClassSymbol? {
-        val fqName = contract.fqNameWhenAvailable ?: return null
+        val packageFqName = contract.classId?.packageFqName ?: contract.packageFqName ?: return null
         return pluginContext.referenceClass(
             ClassId(
-                fqName.parent(),
+                packageFqName,
                 bridgeClassName(contract),
             ),
         )

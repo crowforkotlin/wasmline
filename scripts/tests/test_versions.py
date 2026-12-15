@@ -221,6 +221,7 @@ class SyncVersionTest(unittest.TestCase):
             "wit_bindgen_version": "7.6.5",
             "kotlin_version": "9.9.9",
             "ktlint_version": "7.6.5",
+            "ktlint_sha256": "0" * 64,
             "dokka_version": "8.8.8",
             "kotlin_min_version": "9.8.0-RC1",
             "agp_version": "9.9.9",
@@ -272,6 +273,7 @@ class SyncVersionTest(unittest.TestCase):
             "wit_bindgen_version": "7.6.5",
             "kotlin_version": "9.9.9",
             "ktlint_version": "7.6.5",
+            "ktlint_sha256": "0" * 64,
             "dokka_version": "8.8.8",
             "kotlin_min_version": "9.8.0-RC1",
             "agp_version": "9.9.9",
@@ -321,6 +323,7 @@ class SyncVersionTest(unittest.TestCase):
             "wit_bindgen_version": "7.6.5",
             "kotlin_version": "9.9.9",
             "ktlint_version": "7.6.5",
+            "ktlint_sha256": "0" * 64,
             "dokka_version": "8.8.8",
             "kotlin_min_version": "9.8.0-RC1",
             "agp_version": "9.9.9",
@@ -365,6 +368,7 @@ class SyncVersionTest(unittest.TestCase):
             "wit_bindgen_version": "7.6.5",
             "kotlin_version": "9.9.9",
             "ktlint_version": "7.6.5",
+            "ktlint_sha256": "0" * 64,
             "dokka_version": "8.8.8",
             "kotlin_min_version": "9.8.0-RC1",
             "agp_version": "9.9.9",
@@ -427,6 +431,7 @@ class SyncVersionTest(unittest.TestCase):
             "wit_bindgen_version": "7.6.5",
             "kotlin_version": "9.9.9",
             "ktlint_version": "7.6.5",
+            "ktlint_sha256": "0" * 64,
             "dokka_version": "8.8.8",
             "kotlin_min_version": "9.8.0-RC1",
             "agp_version": "9.9.9",
@@ -1139,6 +1144,14 @@ class SyncVersionTest(unittest.TestCase):
             sync_version.parse_updates(["wasmtime_release_version=49.0.0.0"])
         with self.assertRaises(SystemExit):
             sync_version.parse_updates(["ktlint_version=1.8.0-RC1"])
+        with self.assertRaises(SystemExit):
+            sync_version.parse_updates(["ktlint_sha256=not-a-sha256"])
+        with self.assertRaises(SystemExit):
+            sync_version.parse_updates(["ktlint_sha256=" + "A" * 64])
+        self.assertEqual(
+            {"ktlint_sha256": "a" * 64},
+            sync_version.parse_updates(["ktlint_sha256=" + "a" * 64]),
+        )
 
     def test_wasmtime_release_must_match_runtime_version(self) -> None:
         versions = dict(sync_version.load_manifest()["versions"])
@@ -1180,16 +1193,35 @@ class SyncVersionTest(unittest.TestCase):
         self.assertIn("1.8.0 -> 1.8.1", stdout.getvalue())
         self.assertIn("versions update-ktlint", stdout.getvalue())
 
+    def test_parse_ktlint_release_sha256_extracts_asset_digest(self) -> None:
+        """The ktlint asset SHA-256 digest must be extracted and validated."""
+        digest = "a" * 64
+        self.assertEqual(
+            digest,
+            sync_version.parse_ktlint_release_sha256(
+                {"assets": [{"name": "ktlint", "digest": f"sha256:{digest}"}]}
+            ),
+        )
+        for payload in (
+            {},
+            {"assets": []},
+            {"assets": [{"name": "ktlint", "digest": "sha256:short"}]},
+            {"assets": [{"name": "other", "digest": f"sha256:{digest}"}]},
+        ):
+            with self.assertRaises(sync_version.KtlintReleaseError):
+                sync_version.parse_ktlint_release_sha256(payload)
+
     def test_update_ktlint_synchronizes_the_manifest(self) -> None:
-        """The update operation passes the discovered release into synchronization."""
+        """The update operation passes the discovered release and digest into synchronization."""
+        digest = "a" * 64
         with (
-            mock.patch.object(sync_version, "latest_ktlint_version", return_value="1.8.1"),
+            mock.patch.object(sync_version, "latest_ktlint_release", return_value=("1.8.1", digest)),
             mock.patch.object(sync_version, "synchronize", return_value=0) as synchronize,
         ):
             result = sync_version.update_ktlint()
 
         self.assertEqual(0, result)
-        self.assertEqual({"ktlint_version": "1.8.1"}, synchronize.call_args.args[0])
+        self.assertEqual({"ktlint_version": "1.8.1", "ktlint_sha256": digest}, synchronize.call_args.args[0])
 
     def test_atomic_write_preserves_file_mode(self) -> None:
         """Atomic replacement must retain executable permissions."""

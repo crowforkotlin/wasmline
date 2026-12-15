@@ -30,13 +30,13 @@ internal class WasmlineIrGenerationExtension(
             validator.scanContracts(file, contracts)
             contracts.forEach { contract ->
                 if (validator.validate(contract, file)) {
-                    generatedBridges[contract.symbol] = generateBridge(
+                    generateBridge(
                         contract = contract,
                         file = file,
                         pluginContext = pluginContext,
                         runtimeSymbols = runtimeSymbols,
                         messageCollector = messageCollector,
-                    )
+                    )?.let { generatedBridges[contract.symbol] = it }
                 }
             }
         }

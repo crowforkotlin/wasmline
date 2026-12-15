@@ -70,10 +70,14 @@ inline jstring newJavaStringFromUtf8(JNIEnv* env, const std::string& value) {
 class JniUtf8String final {
 public:
     JniUtf8String(JNIEnv* env, jstring value) {
-        if (!env || !value) return;
+        if (!env || !value || env->ExceptionCheck()) return;
         const jsize length = env->GetStringLength(value);
+        if (env->ExceptionCheck()) return;
         const jchar* chars = env->GetStringChars(value, nullptr);
-        if (!chars) return;
+        if (!chars || env->ExceptionCheck()) {
+            if (chars) env->ReleaseStringChars(value, chars);
+            return;
+        }
         const auto release = [env, value](const jchar* data) { env->ReleaseStringChars(value, data); };
         const std::unique_ptr<const jchar, decltype(release)> owner(chars, release);
         valid_ = true;

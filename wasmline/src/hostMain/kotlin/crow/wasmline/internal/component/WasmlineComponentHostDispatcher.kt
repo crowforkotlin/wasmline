@@ -11,7 +11,6 @@ import crow.wasmline.internal.invocation.WasmlineTypedInvocationCodec
 import crow.wasmline.internal.runtime.WasmlineRuntimeLock
 import crow.wasmline.invocation.WasmlineCallResult
 import crow.wasmline.invocation.WasmlineErrorCode
-import crow.wasmline.invocation.WasmlineException
 import crow.wasmline.invocation.WasmlineFailure
 
 /**
@@ -61,7 +60,7 @@ internal class WasmlineComponentHostDispatcher(private val registry: WasmlineCom
     fun activeResourceCount(): Int = lock.withLock { hostResources.size }
 
     @Suppress("unused")
-    fun dispatch(interfaceName: String, functionName: String, arguments: ByteArray): ByteArray? {
+    fun dispatch(interfaceName: String, functionName: String, arguments: ByteArray): ByteArray? = try {
         if (functionName.startsWith("[resource-drop]")) {
             val resourceName = functionName.removePrefix("[resource-drop]")
             val decoded = WasmlineTypedInvocationCodec.decodeComponentArguments(arguments)
@@ -105,7 +104,14 @@ internal class WasmlineComponentHostDispatcher(private val registry: WasmlineCom
                 invokeResourceMethod(interfaceName, functionName, decoded.value) ?: return null
             }
         }
-        return encode(result)
+        encode(result)
+    } catch (error: Throwable) {
+        encodeFallbackFailure(
+            WasmlineFailure(
+                code = WasmlineErrorCode.HANDLER_FAILED,
+                message = error.message ?: "Typed Component host dispatcher failed.",
+            ),
+        )
     }
 
     private fun invokeResourceMethod(
@@ -132,7 +138,7 @@ internal class WasmlineComponentHostDispatcher(private val registry: WasmlineCom
         val method = binding.methods[methodName] ?: return null
         return try {
             method(entry.implementation, arguments.drop(1))
-        } catch (error: Exception) {
+        } catch (error: Throwable) {
             WasmlineCallResult.Failure(
                 WasmlineFailure(WasmlineErrorCode.HANDLER_FAILED, error.message ?: "Host resource method failed."),
             )
@@ -155,7 +161,7 @@ internal class WasmlineComponentHostDispatcher(private val registry: WasmlineCom
     private fun dropResourceEntry(entry: HostResourceEntry): WasmlineCallResult<List<WasmlineComponentValue>> = try {
         registry.resources.getValue(entry.id).drop(entry.implementation)
         WasmlineCallResult.Success(emptyList())
-    } catch (error: Exception) {
+    } catch (error: Throwable) {
         WasmlineCallResult.Failure(
             WasmlineFailure(WasmlineErrorCode.HANDLER_FAILED, error.message ?: "Host resource drop failed."),
         )
@@ -174,7 +180,7 @@ internal class WasmlineComponentHostDispatcher(private val registry: WasmlineCom
         arguments: List<WasmlineComponentValue>,
     ): WasmlineCallResult<List<WasmlineComponentValue>> = try {
         adapter.invoke(arguments)
-    } catch (error: Exception) {
+    } catch (error: Throwable) {
         WasmlineCallResult.Failure(
             WasmlineFailure(
                 code = WasmlineErrorCode.HANDLER_FAILED,
@@ -186,6 +192,25 @@ internal class WasmlineComponentHostDispatcher(private val registry: WasmlineCom
     private fun encode(result: WasmlineCallResult<List<WasmlineComponentValue>>): ByteArray =
         when (val encoded = WasmlineTypedInvocationCodec.encodeComponentResult(result)) {
             is WasmlineCallResult.Success -> encoded.value
-            is WasmlineCallResult.Failure -> throw WasmlineException(encoded.failure)
+            is WasmlineCallResult.Failure -> encodeFallbackFailure(encoded.failure)
+        }
+
+    private fun encodeFallbackFailure(failure: WasmlineFailure): ByteArray =
+        when (val encoded = WasmlineTypedInvocationCodec.encodeComponentResult(WasmlineCallResult.Failure(failure))) {
+            is WasmlineCallResult.Success -> encoded.value
+
+            is WasmlineCallResult.Failure -> when (
+                val minimal = WasmlineTypedInvocationCodec.encodeComponentResult(
+                    WasmlineCallResult.Failure(
+                        WasmlineFailure(
+                            code = WasmlineErrorCode.HANDLER_FAILED,
+                            message = "Typed Component host result could not be encoded.",
+                        ),
+                    ),
+                )
+            ) {
+                is WasmlineCallResult.Success -> minimal.value
+                is WasmlineCallResult.Failure -> ByteArray(0)
+            }
         }
 }

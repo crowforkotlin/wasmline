@@ -292,6 +292,146 @@ class WasmlineRemotePackageResolutionTest {
         }
     }
 
+    @Test
+    fun rejectsRemoteManifestWithMismatchedPluginIdAndMinVersionCode() = runTest {
+        withRemoteCache { cache ->
+            val artifactBytes = byteArrayOf(1, 2, 3)
+            val digest = artifactBytes.toByteString().sha256().hex()
+            val envelopeBytes = signAndEncode(rawManifest(digest, artifactBytes.size.toLong(), versionCode = 2))
+            val networkClient = object : WasmlineNetworkClient {
+                override suspend fun fetch(url: String): WasmlineHttpResponse = error("Remote package data must use fetchTo.")
+
+                override suspend fun fetchTo(url: String, sink: WasmlineNetworkSink): WasmlineHttpStatus {
+                    val bytes = if (url == MANIFEST_URL) envelopeBytes else artifactBytes
+                    sink.write(bytes, 0, bytes.size)
+                    return WasmlineHttpStatus(200)
+                }
+            }
+            val source = WasmlineSource.RemoteManifestUrl(MANIFEST_URL)
+
+            val wrongId = WasmlineRemotePackageResolution.resolve(
+                source,
+                WasmlineLoadRequest(
+                    source,
+                    options = WasmlineLoadOptions(
+                        networkClient = networkClient,
+                        trustedKeys = trustedKeys(),
+                        cache = cache,
+                        expectedPluginId = "crow.wasmline.other",
+                    ),
+                ),
+                browserHost(),
+            )
+            val wrongIdFailure = assertIs<WasmlineLoadState.Failure>(assertIs<WasmlineSourceResolution.Complete>(wrongId).state)
+            assertEquals(WasmlineErrorCode.MANIFEST_INVALID, wrongIdFailure.failure.code)
+
+            val tooOld = WasmlineRemotePackageResolution.resolve(
+                source,
+                WasmlineLoadRequest(
+                    source,
+                    options = WasmlineLoadOptions(
+                        networkClient = networkClient,
+                        trustedKeys = trustedKeys(),
+                        cache = cache,
+                        minVersionCode = 5L,
+                    ),
+                ),
+                browserHost(),
+            )
+            val tooOldFailure = assertIs<WasmlineLoadState.Failure>(assertIs<WasmlineSourceResolution.Complete>(tooOld).state)
+            assertEquals(WasmlineErrorCode.MANIFEST_INVALID, tooOldFailure.failure.code)
+        }
+    }
+
+    @Test
+    fun rejectsRemoteManifestVersionRollbackUnlessExplicitlyAllowed() = runTest {
+        withRemoteCache { cache ->
+            val artifactBytes = byteArrayOf(1, 2, 3)
+            val digest = artifactBytes.toByteString().sha256().hex()
+            val v2Envelope = signAndEncode(rawManifest(digest, artifactBytes.size.toLong(), versionCode = 2))
+            val v1Envelope = signAndEncode(rawManifest(digest, artifactBytes.size.toLong(), versionCode = 1))
+            var servedManifest = v2Envelope
+            val networkClient = object : WasmlineNetworkClient {
+                override suspend fun fetch(url: String): WasmlineHttpResponse = error("Remote package data must use fetchTo.")
+
+                override suspend fun fetchTo(url: String, sink: WasmlineNetworkSink): WasmlineHttpStatus {
+                    val bytes = if (url == MANIFEST_URL) servedManifest else artifactBytes
+                    sink.write(bytes, 0, bytes.size)
+                    return WasmlineHttpStatus(200)
+                }
+            }
+            val source = WasmlineSource.RemoteManifestUrl(MANIFEST_URL)
+
+            // Cache v2.
+            val first = WasmlineRemotePackageResolution.resolve(
+                source,
+                WasmlineLoadRequest(
+                    source,
+                    options = WasmlineLoadOptions(
+                        networkClient = networkClient,
+                        trustedKeys = trustedKeys(),
+                        cache = cache,
+                        manifestTtlMs = 0,
+                    ),
+                ),
+                browserHost(),
+            )
+            assertIs<WasmlineSourceResolution.ContinueWith>(first)
+
+            // Server now serves older signed v1: must be rejected by default.
+            servedManifest = v1Envelope
+            val rollback = WasmlineRemotePackageResolution.resolve(
+                source,
+                WasmlineLoadRequest(
+                    source,
+                    options = WasmlineLoadOptions(
+                        networkClient = networkClient,
+                        trustedKeys = trustedKeys(),
+                        cache = cache,
+                        manifestTtlMs = 0,
+                    ),
+                ),
+                browserHost(),
+            )
+            val rollbackFailure = assertIs<WasmlineLoadState.Failure>(assertIs<WasmlineSourceResolution.Complete>(rollback).state)
+            assertEquals(WasmlineErrorCode.MANIFEST_INVALID, rollbackFailure.failure.code)
+            assertTrue(rollbackFailure.failure.message.contains("rollback"))
+
+            // Explicitly allowing downgrade accepts v1.
+            val allowed = WasmlineRemotePackageResolution.resolve(
+                source,
+                WasmlineLoadRequest(
+                    source,
+                    options = WasmlineLoadOptions(
+                        networkClient = networkClient,
+                        trustedKeys = trustedKeys(),
+                        cache = cache,
+                        manifestTtlMs = 0,
+                        allowVersionDowngrade = true,
+                    ),
+                ),
+                browserHost(),
+            )
+            assertIs<WasmlineSourceResolution.ContinueWith>(allowed)
+        }
+    }
+
+    @Test
+    fun rejectsNonHttpRemoteManifestSchemes() = runTest {
+        withRemoteCache { cache ->
+            val networkClient = object : WasmlineNetworkClient {
+                override suspend fun fetch(url: String): WasmlineHttpResponse = error("Should not be called")
+                override suspend fun fetchTo(url: String, sink: WasmlineNetworkSink): WasmlineHttpStatus = error("Should not be called")
+            }
+            for (badUrl in listOf("file:///etc/passwd", "ftp://example.com/manifest.wlm", "https://")) {
+                val resolution = resolve(badUrl, networkClient, cache, trustedKeys(), browserHost())
+                val complete = assertIs<WasmlineSourceResolution.Complete>(resolution)
+                val failure = assertIs<WasmlineLoadState.Failure>(complete.state)
+                assertEquals(WasmlineErrorCode.SOURCE_RESOLUTION_FAILED, failure.failure.code)
+            }
+        }
+    }
+
     private suspend fun resolve(
         manifestUrl: String,
         networkClient: WasmlineNetworkClient,
@@ -314,10 +454,10 @@ class WasmlineRemotePackageResolutionTest {
         )
     }
 
-    private fun rawManifest(digest: String, sizeBytes: Long): WasmlineManifest = WasmlineManifest(
+    private fun rawManifest(digest: String, sizeBytes: Long, versionCode: Long = 1): WasmlineManifest = WasmlineManifest(
         pluginId = "crow.wasmline.remote",
         version = "12.3.4",
-        versionCode = 1,
+        versionCode = versionCode,
         buildTimestamp = 0,
         runtimeContract = contract(),
         artifactTargets = listOf(

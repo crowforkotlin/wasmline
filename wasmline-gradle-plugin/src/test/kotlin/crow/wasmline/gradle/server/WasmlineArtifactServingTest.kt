@@ -1,10 +1,13 @@
 package crow.wasmline.gradle.server
 
+import org.gradle.api.GradleException
+import org.gradle.api.logging.Logging
 import java.io.File
 import java.nio.file.Files
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -124,6 +127,52 @@ class WasmlineArtifactServingTest {
 
         assertTrue(entry.contains("href=\"/plugin-linux-x86_64.cwasm\""))
         assertTrue(entry.contains(">plugin-linux-x86_64.cwasm<"))
+    }
+
+    @Test
+    fun `rejects hidden files and hidden directories in resolve and listing`() = withServedDirectory { root, directory ->
+        File(directory, ".secret").writeText("hidden-file")
+        File(directory, ".git/config").apply {
+            parentFile.mkdirs()
+            writeText("hidden-dir-file")
+        }
+        File(directory, "artifacts/.hidden.wasm").apply {
+            parentFile.mkdirs()
+            writeText("nested-hidden")
+        }
+        File(directory, "public.wasm").writeText("visible")
+
+        assertNull(WasmlineArtifactServing.resolveServedFile(root, ".secret"))
+        assertNull(WasmlineArtifactServing.resolveServedFile(root, ".git/config"))
+        assertNull(WasmlineArtifactServing.resolveServedFile(root, "artifacts/.hidden.wasm"))
+        assertNotNull(WasmlineArtifactServing.resolveServedFile(root, "public.wasm"))
+
+        val listed = WasmlineArtifactServing.listServedFiles(root)
+            .map { WasmlineArtifactServing.relativePath(root.toFile(), it) }
+        assertEquals(listOf("public.wasm"), listed)
+    }
+
+    @Test
+    fun `http server throws GradleException when serve directory is missing`() = withServedDirectory { _, directory ->
+        val missing = File(directory, "does-not-exist")
+        assertFailsWith<GradleException> {
+            WasmlineHttpServer.startBlocking(
+                serveDirectory = missing,
+                host = "127.0.0.1",
+                port = 0,
+                logger = Logging.getLogger(WasmlineArtifactServingTest::class.java),
+            )
+        }
+    }
+
+    @Test
+    fun `identifies loopback and non-loopback host addresses`() {
+        assertTrue(WasmlineHttpServer.isLoopbackHost("127.0.0.1"))
+        assertTrue(WasmlineHttpServer.isLoopbackHost("localhost"))
+        assertTrue(WasmlineHttpServer.isLoopbackHost("::1"))
+        assertTrue(WasmlineHttpServer.isLoopbackHost("[::1]"))
+        assertFalse(WasmlineHttpServer.isLoopbackHost("0.0.0.0"))
+        assertFalse(WasmlineHttpServer.isLoopbackHost("192.168.1.10"))
     }
 
     private fun withServedDirectory(block: (java.nio.file.Path, File) -> Unit) {

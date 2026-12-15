@@ -24,7 +24,7 @@ internal class WasmlineHostServiceRegistry {
     val dispatcher: WasmlineHostDispatcher = WasmlineHostDispatcher(::dispatch)
 
     /** Atomically registers every action exposed by one generated service bridge. */
-    fun registerAll(bridge: WasmlineGeneratedBridge): Boolean {
+    fun registerAll(bridge: WasmlineGeneratedBridge, installDispatcher: (WasmlineHostDispatcher) -> Unit = {}): Boolean {
         val collected = linkedMapOf<String, (ByteArray) -> ByteArray>()
         bridge.bind { action, handler ->
             check(action !in collected) {
@@ -46,31 +46,52 @@ internal class WasmlineHostServiceRegistry {
                 val existing = current.handlers.getValue(requireNotNull(conflict))
                 "Action '$conflict' from generated service '$contractId' is already bound by '${existing.contractId}'."
             }
+            val shouldInstall = !current.dispatcherInstalled
             val next = current.copy(
                 mode = OwnershipMode.GENERATED,
                 handlers = current.handlers + additions,
                 dispatcherInstalled = true,
             )
             state = next
-            !current.dispatcherInstalled
+            if (shouldInstall) {
+                try {
+                    installDispatcher(dispatcher)
+                } catch (error: Throwable) {
+                    state = current
+                    throw error
+                }
+            }
+            shouldInstall
         }
     }
 
     /** Selects the mutually exclusive raw Wasmline Service ownership mode. */
-    fun registerRaw(handler: (String, ByteArray) -> WasmlineCallResult<ByteArray>): Boolean = lock.withLock {
+    fun registerRaw(
+        handler: (String, ByteArray) -> WasmlineCallResult<ByteArray>,
+        installDispatcher: (WasmlineHostDispatcher) -> Unit = {},
+    ): Boolean = lock.withLock {
         val current = state
         checkCanRegister(current, "raw Wasmline Service handler")
         check(current.mode != OwnershipMode.GENERATED) {
             "Cannot bind a raw Wasmline Service handler after generated Wasmline services were selected."
         }
         check(current.rawHandler == null) { "A raw Wasmline Service handler is already bound to this Wasmline instance." }
+        val shouldInstall = !current.dispatcherInstalled
         val next = current.copy(
             mode = OwnershipMode.RAW,
             rawHandler = handler,
             dispatcherInstalled = true,
         )
         state = next
-        !current.dispatcherInstalled
+        if (shouldInstall) {
+            try {
+                installDispatcher(dispatcher)
+            } catch (error: Throwable) {
+                state = current
+                throw error
+            }
+        }
+        shouldInstall
     }
 
     fun clear() {
