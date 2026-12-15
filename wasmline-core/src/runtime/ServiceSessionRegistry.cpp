@@ -104,9 +104,7 @@ namespace wasmline {
 
     bool ServiceSessionRegistry::setOutboundHandler(const std::string& artifactKey, std::unique_ptr<OutboundHandler> handler) {
         const auto session = getOrCreate(artifactKey);
-        if (!session) return false;
-        session->setOutboundHandler(std::move(handler));
-        return true;
+        return session && session->setOutboundHandler(std::move(handler));
     }
 
     std::vector<std::shared_ptr<Session>> ServiceSessionRegistry::detachArtifact(const std::string& artifactKey) {

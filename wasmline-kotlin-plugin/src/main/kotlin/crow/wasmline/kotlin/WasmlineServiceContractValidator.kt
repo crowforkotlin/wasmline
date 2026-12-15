@@ -12,6 +12,7 @@ import org.jetbrains.kotlin.ir.declarations.IrFile
 import org.jetbrains.kotlin.ir.declarations.IrParameterKind
 import org.jetbrains.kotlin.ir.declarations.IrProperty
 import org.jetbrains.kotlin.ir.declarations.IrSimpleFunction
+import org.jetbrains.kotlin.ir.declarations.IrValueParameter
 import org.jetbrains.kotlin.ir.symbols.IrClassSymbol
 import org.jetbrains.kotlin.ir.symbols.UnsafeDuringIrConstructionAPI
 import org.jetbrains.kotlin.ir.types.IrType
@@ -103,6 +104,20 @@ internal class WasmlineServiceContractValidator(private val messageCollector: Me
             isValid = false
             reportError(messageCollector, file, function, "Extension receiver service methods are not supported yet.")
         }
+        if (function.parameters.any { it.kind == IrParameterKind.Context }) {
+            isValid = false
+            reportError(messageCollector, file, function, "Context parameters are not supported in Wasmline service methods.")
+        }
+        if (collidesWithGeneratedBridgeMember(function, regularParameters)) {
+            isValid = false
+            reportError(
+                messageCollector,
+                file,
+                function,
+                "Wasmline service method '${function.name.asString()}' collides with a reserved " +
+                    "WasmlineGeneratedBridge member signature.",
+            )
+        }
 
         regularParameters.forEach { parameter ->
             if (parameter.defaultValue != null) {
@@ -125,6 +140,27 @@ internal class WasmlineServiceContractValidator(private val messageCollector: Me
         }
 
         return isValid
+    }
+
+    private fun collidesWithGeneratedBridgeMember(function: IrSimpleFunction, regularParameters: List<IrValueParameter>): Boolean {
+        val name = function.name.asString()
+        if (name == "invoke" && regularParameters.size == 2) {
+            val firstFqName = (regularParameters[0].type.classifierOrNull as? IrClassSymbol)
+                ?.owner?.fqNameWhenAvailable?.asString()
+            val secondFqName = (regularParameters[1].type.classifierOrNull as? IrClassSymbol)
+                ?.owner?.fqNameWhenAvailable?.asString()
+            if (firstFqName == "kotlin.String" && secondFqName == "kotlin.ByteArray") {
+                return true
+            }
+        }
+        if (name == "bind" && regularParameters.size == 1) {
+            val paramFqName = (regularParameters[0].type.classifierOrNull as? IrClassSymbol)
+                ?.owner?.fqNameWhenAvailable?.asString()
+            if (paramFqName == "kotlin.Function2") {
+                return true
+            }
+        }
+        return false
     }
 
     @OptIn(UnsafeDuringIrConstructionAPI::class)

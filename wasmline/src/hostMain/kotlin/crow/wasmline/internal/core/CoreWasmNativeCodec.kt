@@ -18,6 +18,8 @@ import crow.wasmline.invocation.WasmlineFailure
 internal object CoreWasmNativeCodec {
     private const val MAX_COUNT = 1_000_000
     private const val MAX_TEXT = 16 * 1024 * 1024
+    private const val MIN_EXPORT_BYTES = 4 + 1 + 1
+    private const val MIN_VALUE_TYPE_BYTES = 1
 
     /** Encodes imports that must be installed before native instantiation. */
     fun encodeImports(imports: Collection<RawImport>): ByteArray {
@@ -34,7 +36,7 @@ internal object CoreWasmNativeCodec {
     /** Decodes module export reflection returned by the native bridge. */
     fun decodeExports(bytes: ByteArray): WasmlineCallResult<List<RawExport>> {
         val reader = Reader(bytes)
-        val count = reader.count() ?: return reader.failure()
+        val count = reader.count(MIN_EXPORT_BYTES) ?: return reader.failure()
         val exports = ArrayList<RawExport>(count)
         repeat(count) {
             val name = reader.text() ?: return reader.failure()
@@ -163,10 +165,14 @@ internal object CoreWasmNativeCodec {
             return value
         }
 
-        fun count(): Int? {
+        fun count(minimumItemBytes: Int): Int? {
             val value = u32() ?: return null
             if (value > MAX_COUNT) {
                 error = error ?: "Native Core Wasm metadata collection is too large."
+                return null
+            }
+            if (value > (bytes.size - position) / minimumItemBytes) {
+                error = error ?: "Native Core Wasm metadata is truncated."
                 return null
             }
             return value.toInt()
@@ -197,10 +203,10 @@ internal object CoreWasmNativeCodec {
         }
 
         fun signature(): RawFunctionSignature? {
-            val paramsCount = count() ?: return null
+            val paramsCount = count(MIN_VALUE_TYPE_BYTES) ?: return null
             val params = ArrayList<RawValueType>(paramsCount)
             repeat(paramsCount) { params += type() ?: return null }
-            val resultsCount = count() ?: return null
+            val resultsCount = count(MIN_VALUE_TYPE_BYTES) ?: return null
             val results = ArrayList<RawValueType>(resultsCount)
             repeat(resultsCount) { results += type() ?: return null }
             return RawFunctionSignature(params, results)

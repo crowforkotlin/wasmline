@@ -5,6 +5,7 @@ import com.vanniktech.maven.publish.KotlinMultiplatform
 import com.vanniktech.maven.publish.MavenPublishBaseExtension
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
+import java.security.MessageDigest
 import org.gradle.api.artifacts.VersionCatalogsExtension
 import org.gradle.api.attributes.Category
 import org.gradle.api.attributes.LibraryElements
@@ -158,7 +159,7 @@ extensions.configure<KotlinMultiplatformExtension> {
                         appendLine("package = crow.wasmline.engine.native")
                         appendLine("headers = WasmlineEngineLink.h")
                         appendLine("staticLibraries = ${bridgeArchive.name}")
-                        appendLine("libraryPaths = ${bridgeArchive.parentFile.absolutePath.replace('\\', '/')}")
+                        appendLine("libraryPaths = \"${bridgeArchive.parentFile.absolutePath.replace('\\', '/')}\"")
                         appendLine("linkerOpts = ${linkerOptions.joinToString(" ")}")
                     },
                 )
@@ -356,6 +357,7 @@ afterEvaluate {
 }
 
 tasks.named<GenerateModuleMetadata>("generateMetadataFileForJvmPublication") {
+    dependsOn(nativeVariants.map { it.jarTask })
     doLast {
         val moduleFile = outputFile.get().asFile
         if (!moduleFile.exists()) return@doLast
@@ -368,6 +370,11 @@ tasks.named<GenerateModuleMetadata>("generateMetadataFileForJvmPublication") {
         val nativePrefix = engineName + "Native"
         if (existingNames.any { (it as? String)?.startsWith(nativePrefix) == true }) return@doLast
 
+        fun digestHex(bytes: ByteArray, algorithm: String): String =
+            MessageDigest.getInstance(algorithm)
+                .digest(bytes)
+                .joinToString("") { "%02x".format(it) }
+
         val jvmModuleName = project.name + "-jvm"
         val version = project.version.toString()
         nativeVariants.forEach { variant ->
@@ -377,6 +384,9 @@ tasks.named<GenerateModuleMetadata>("generateMetadataFileForJvmPublication") {
                 variant.platform,
                 variant.archDir + ".jar",
             ).joinToString("-")
+            val jarFile = variant.jarTask.get().archiveFile.get().asFile
+            check(jarFile.isFile) { "Missing native JAR artifact: ${jarFile.absolutePath}" }
+            val jarBytes = jarFile.readBytes()
             variants.add(
                 mapOf(
                     "name" to variant.taskName,
@@ -393,6 +403,11 @@ tasks.named<GenerateModuleMetadata>("generateMetadataFileForJvmPublication") {
                         mapOf(
                             "name" to nativeJarName,
                             "url" to nativeJarName,
+                            "size" to jarFile.length(),
+                            "sha512" to digestHex(jarBytes, "SHA-512"),
+                            "sha256" to digestHex(jarBytes, "SHA-256"),
+                            "sha1" to digestHex(jarBytes, "SHA-1"),
+                            "md5" to digestHex(jarBytes, "MD5"),
                         ),
                     ),
                 ),

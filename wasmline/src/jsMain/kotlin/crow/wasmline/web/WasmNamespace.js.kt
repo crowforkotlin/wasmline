@@ -3,6 +3,7 @@
 package crow.wasmline.web
 
 import org.khronos.webgl.ArrayBuffer
+import org.khronos.webgl.ArrayBufferView
 
 /**
  * Typed externals for the global `WebAssembly` namespace (js target only).
@@ -12,7 +13,7 @@ import org.khronos.webgl.ArrayBuffer
  */
 
 @JsName("Module")
-internal external class NativeWasmModule(bytes: ArrayBuffer)
+internal external class NativeWasmModule(bytes: ArrayBufferView)
 
 @JsName("Instance")
 internal external class NativeWasmInstance(module: NativeWasmModule, imports: Any = definedExternally) {

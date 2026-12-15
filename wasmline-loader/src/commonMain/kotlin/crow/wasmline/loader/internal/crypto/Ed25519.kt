@@ -1738,11 +1738,11 @@ internal object Ed25519 : SignatureAlgorithm {
     }
 
     override fun verify(message: ByteString, signature: ByteString, publicKey: ByteString): Boolean {
-        val publicKeyBytes = publicKey.toByteArray()
-        val signatureBytes = signature.toByteArray()
-        if (signature.size != SIGNATURE_LEN) {
+        if (publicKey.size != Field25519.FIELD_LEN || signature.size != SIGNATURE_LEN) {
             return false
         }
+        val publicKeyBytes = publicKey.toByteArray()
+        val signatureBytes = signature.toByteArray()
         val s = signatureBytes.copyOfRange(Field25519.FIELD_LEN, SIGNATURE_LEN)
         if (!isSmallerThanGroupOrder(s)) {
             return false

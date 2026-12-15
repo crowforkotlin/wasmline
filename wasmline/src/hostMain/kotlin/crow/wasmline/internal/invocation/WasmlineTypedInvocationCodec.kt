@@ -395,28 +395,69 @@ internal object WasmlineTypedInvocationCodec {
         if (depth > MAX_DEPTH) return reader.fail("Typed invocation value nesting is too deep.")
         return when (reader.byte()) {
             0 -> reader.byte()?.takeIf { it == 0 || it == 1 }?.let { WasmlineComponentValue.Bool(it == 1) }
+
             1 -> reader.byte()?.toByte()?.let(WasmlineComponentValue::S8)
+
             2 -> reader.byte()?.toUByte()?.let(WasmlineComponentValue::U8)
-            3 -> reader.u32()?.toInt()?.toShort()?.let(WasmlineComponentValue::S16)
-            4 -> reader.u32()?.toInt()?.toUShort()?.let(WasmlineComponentValue::U16)
+
+            3 -> {
+                val value = reader.u32()?.toInt() ?: return null
+                if (value !in Short.MIN_VALUE..Short.MAX_VALUE) {
+                    return reader.fail("Typed invocation s16 value is out of range.")
+                }
+                WasmlineComponentValue.S16(value.toShort())
+            }
+
+            4 -> {
+                val value = reader.u32() ?: return null
+                if (value !in 0L..UShort.MAX_VALUE.toLong()) {
+                    return reader.fail("Typed invocation u16 value is out of range.")
+                }
+                WasmlineComponentValue.U16(value.toInt().toUShort())
+            }
+
             5 -> reader.u32()?.toInt()?.let(WasmlineComponentValue::S32)
+
             6 -> reader.u32()?.toUInt()?.let(WasmlineComponentValue::U32)
+
             7 -> reader.u64()?.toLong()?.let(WasmlineComponentValue::S64)
+
             8 -> reader.u64()?.let(WasmlineComponentValue::U64)
+
             9 -> reader.u32()?.toInt()?.let { WasmlineComponentValue.F32(Float.fromBits(it)) }
+
             10 -> reader.u64()?.toLong()?.let { WasmlineComponentValue.F64(Double.fromBits(it)) }
-            11 -> reader.u32()?.toUInt()?.let(WasmlineComponentValue::CharValue)
+
+            11 -> {
+                val codePoint = reader.u32()?.toUInt() ?: return null
+                if (codePoint > 0x10FFFFu || (codePoint in 0xD800u..0xDFFFu)) {
+                    return reader.fail("Typed invocation char value is not a valid Unicode scalar value.")
+                }
+                WasmlineComponentValue.CharValue(codePoint)
+            }
+
             12 -> reader.string()?.let(WasmlineComponentValue::StringValue)
+
             13 -> readValues(reader, depth).let { it?.let(WasmlineComponentValue::ListValue) }
+
             14 -> readRecord(reader, depth)?.let(WasmlineComponentValue::RecordValue)
+
             15 -> readValues(reader, depth).let { it?.let(WasmlineComponentValue::TupleValue) }
+
             16 -> readVariant(reader, depth)
+
             17 -> reader.string()?.let(WasmlineComponentValue::EnumValue)
+
             18 -> readOptional(reader, depth)
+
             19 -> readResult(reader, depth)
+
             20 -> readFlags(reader)?.let(WasmlineComponentValue::FlagsValue)
+
             21 -> readMap(reader, depth)?.let(WasmlineComponentValue::MapValue)
+
             22 -> readResource(reader)
+
             else -> reader.fail("Typed invocation value tag is unknown.")
         }
     }

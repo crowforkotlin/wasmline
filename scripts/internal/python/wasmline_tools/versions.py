@@ -36,6 +36,7 @@ REQUIRED_KEYS = (
     "wit_bindgen_version",
     "kotlin_version",
     "ktlint_version",
+    "ktlint_sha256",
     "dokka_version",
     "kotlin_min_version",
     "agp_version",
@@ -46,6 +47,7 @@ REQUIRED_KEYS = (
 
 SEMANTIC_VERSION_PATTERN = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$")
 WASMTIME_RELEASE_VERSION_PATTERN = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+\.[1-9][0-9]*$")
+SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 
 
 class KtlintReleaseError(RuntimeError):
@@ -116,6 +118,13 @@ def validate_version(key: str, value: str) -> None:
         if not re.fullmatch(r"[0-9]+", value):
             raise SystemExit(f"Invalid version value for '{key}': '{value}'. Expected an integer.")
         return
+    if key == "ktlint_sha256":
+        if not SHA256_PATTERN.fullmatch(value):
+            raise SystemExit(
+                f"Invalid version value for '{key}': '{value}'. "
+                "Expected a 64-character lowercase hexadecimal SHA-256 digest."
+            )
+        return
     if key == "wasmtime_release_version":
         if not WASMTIME_RELEASE_VERSION_PATTERN.fullmatch(value):
             raise SystemExit(
@@ -169,12 +178,33 @@ def parse_latest_ktlint_release(payload: Mapping[str, Any]) -> str:
     return version
 
 
+def parse_ktlint_release_sha256(payload: Mapping[str, Any]) -> str:
+    """Extract the SHA-256 digest for the ktlint binary asset from GitHub's release payload."""
+
+    assets = payload.get("assets")
+    if not isinstance(assets, list):
+        raise KtlintReleaseError("GitHub's KtLint release payload has no assets list.")
+    for asset in assets:
+        if not isinstance(asset, Mapping) or asset.get("name") != "ktlint":
+            continue
+        digest = asset.get("digest")
+        prefix = "sha256:"
+        if (
+            not isinstance(digest, str)
+            or not digest.startswith(prefix)
+            or not SHA256_PATTERN.fullmatch(digest[len(prefix) :])
+        ):
+            raise KtlintReleaseError("GitHub's KtLint asset does not contain a valid SHA-256 digest.")
+        return digest[len(prefix) :]
+    raise KtlintReleaseError("GitHub's KtLint release payload does not contain a 'ktlint' asset.")
+
+
 def stable_version_key(value: str) -> tuple[int, int, int]:
     major, minor, patch = (int(part) for part in value.split("."))
     return major, minor, patch
 
 
-def latest_ktlint_version() -> str:
+def _fetch_latest_ktlint_release_payload() -> Mapping[str, Any]:
     headers = {
         "Accept": "application/vnd.github+json",
         "User-Agent": "wasmline-version-sync",
@@ -193,7 +223,16 @@ def latest_ktlint_version() -> str:
         raise KtlintReleaseError(f"Failed to resolve the latest KtLint release: {error}") from error
     if not isinstance(payload, Mapping):
         raise KtlintReleaseError("GitHub returned an invalid KtLint release payload.")
-    return parse_latest_ktlint_release(payload)
+    return payload
+
+
+def latest_ktlint_version() -> str:
+    return parse_latest_ktlint_release(_fetch_latest_ktlint_release_payload())
+
+
+def latest_ktlint_release() -> tuple[str, str]:
+    payload = _fetch_latest_ktlint_release_payload()
+    return parse_latest_ktlint_release(payload), parse_ktlint_release_sha256(payload)
 
 
 def check_ktlint_latest(versions: VersionMap) -> int:
@@ -372,10 +411,10 @@ def verify_upstream() -> int:
 
 
 def update_ktlint() -> int:
-    """Move ktlint_version to the latest stable release and synchronize."""
+    """Move ktlint_version and ktlint_sha256 to the latest stable release and synchronize."""
 
     try:
-        latest = latest_ktlint_version()
+        latest, sha256 = latest_ktlint_release()
     except KtlintReleaseError as error:
         raise SystemExit(str(error)) from error
     current = load_manifest()["versions"]["ktlint_version"]
@@ -389,7 +428,7 @@ def update_ktlint() -> int:
         console.info("ktlint version", f"Configured {current}; upstream {latest}.")
         return 0
     console.info("ktlint version", f"Updating {current} -> {latest}.")
-    return synchronize({"ktlint_version": latest})
+    return synchronize({"ktlint_version": latest, "ktlint_sha256": sha256})
 
 
 def check_ktlint() -> int:

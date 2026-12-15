@@ -84,15 +84,17 @@ internal class Build : CliktCommand(name = "build") {
     private val wasmToolsVersion by option("--wasm-tools-version").default(ToolchainCatalog.WASM_TOOLS_VERSION)
 
     override fun run() = runBlocking {
-        val productName = requirePathSegment(name ?: inputFile.nameWithoutExtension, "name")
-        val packageId = requirePathSegment(pluginId ?: productName, "plugin id")
-        val safeVersion = requirePathSegment(version, "version")
-        val folderName = "$packageId-$safeVersion"
-        val destination = File("build/wasmline/output", folderName)
-        val distributionDirectory = File("build/wasmline/dist").apply { mkdirs() }
-        val finalZip = File(distributionDirectory, "$folderName.zip")
-        val temporaryZip = Files.createTempFile(distributionDirectory.toPath(), ".$folderName-", ".zip").toFile()
+        var temporaryZip: File? = null
         try {
+            val productName = requirePathSegment(name ?: inputFile.nameWithoutExtension, "name")
+            val packageId = requirePathSegment(pluginId ?: productName, "plugin id")
+            val safeVersion = requirePathSegment(version, "version")
+            val folderName = "$packageId-$safeVersion"
+            val destination = File("build/wasmline/output", folderName)
+            val distributionDirectory = File("build/wasmline/dist").apply { mkdirs() }
+            val finalZip = File(distributionDirectory, "$folderName.zip")
+            val stagingZip = Files.createTempFile(distributionDirectory.toPath(), ".$folderName-", ".zip").toFile()
+            temporaryZip = stagingZip
             val invocation = resolveInvocation()
             val resolution = resolveCliAotSelection(parseCliAotSelection(aotGenerations), targets)
             val support = CliAotBuildSupport(::echo)
@@ -151,20 +153,21 @@ internal class Build : CliktCommand(name = "build") {
                     manifestFile = manifestFile,
                     buildRecord = record,
                     packageDirectory = transaction.stagingDirectory,
-                    destination = temporaryZip,
+                    destination = stagingZip,
                     folderPrefix = folderName,
                 )
-                transaction.commitWithFile(temporaryZip, finalZip)
+                transaction.commitWithFile(stagingZip, finalZip)
                 record.compiledOutputs.forEach { output ->
                     echo("Wasmline artifact: ${WasmlineArtifactDiagnostics.format(output, record)}")
                 }
                 echo("Package written to: ${finalZip.absolutePath} (${finalZip.length()} bytes)")
             }
         } catch (error: Exception) {
+            if (error is ProgramResult) throw error
             echo("Error: ${error.message}", err = true)
             throw ProgramResult(1)
         } finally {
-            if (temporaryZip.exists()) temporaryZip.delete()
+            temporaryZip?.takeIf(File::exists)?.delete()
         }
     }
 

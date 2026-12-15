@@ -11,6 +11,7 @@ import org.jetbrains.kotlin.ir.symbols.IrClassSymbol
 import org.jetbrains.kotlin.ir.symbols.UnsafeDuringIrConstructionAPI
 import org.jetbrains.kotlin.ir.types.IrType
 import org.jetbrains.kotlin.ir.types.classifierOrNull
+import org.jetbrains.kotlin.ir.types.isMarkedNullable
 import org.jetbrains.kotlin.ir.util.fqNameWhenAvailable
 
 /** Reports one error-level diagnostic against the given declaration. */
@@ -44,8 +45,9 @@ internal fun report(
     )
 }
 
-/** Returns `true` when this IR type is Kotlin `Unit`. */
+/** Returns `true` when this IR type is non-nullable Kotlin `Unit`. */
 internal fun IrType.isKotlinUnitType(): Boolean {
+    if (isMarkedNullable()) return false
     val classSymbol = classifierOrNull as? IrClassSymbol ?: return false
     return classSymbol.owner.fqNameWhenAvailable?.asString() == "kotlin.Unit"
 }

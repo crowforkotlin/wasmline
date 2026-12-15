@@ -25,7 +25,7 @@ internal fun Wasmline.bindGenerated(bridge: WasmlineGeneratedBridge) {
     require(descriptor.invocationProtocol == WasmlineInvocationProtocol.WASMLINE_SERVICE) {
         "Generated Wasmline services require WASMLINE_SERVICE, not ${descriptor.invocationProtocol}."
     }
-    if (hostServiceRegistry.registerAll(bridge)) setOutbound(hostServiceRegistry.dispatcher)
+    hostServiceRegistry.registerAll(bridge, ::setOutbound)
 }
 
 fun <T : WasmlineService> Wasmline.link(): T {

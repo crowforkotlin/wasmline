@@ -111,6 +111,48 @@ class WasmlineArtifactSelectorTest {
         assertIs<WasmlineArtifactSelection.Invalid>(selection)
     }
 
+    @Test
+    fun selectsHighestPriorityCpuFeatureProfileByIterationOrder() {
+        val baselineTarget = cwasmTarget(CRANELIFT_PROFILE_ID, cpuFeatureProfile = "baseline-v1", digest = CWASM_DIGEST)
+        val avx2Target = cwasmTarget(CRANELIFT_PROFILE_ID, cpuFeatureProfile = "avx2", digest = SECOND_PULLEY_DIGEST)
+        val selected = assertIs<WasmlineArtifactSelection.Selected>(
+            WasmlineArtifactSelector.select(
+                manifest(targets = listOf(baselineTarget, avx2Target)),
+                nativeHost(
+                    formats = setOf(WasmlineArtifactFormat.CWASM),
+                    profiles = mapOf(WasmlineEngineKind.CRANELIFT to setOf(CRANELIFT_PROFILE_ID)),
+                    cpuFeatureProfiles = linkedSetOf("avx2", "baseline-v1"),
+                ),
+            ),
+        )
+
+        assertEquals("avx2", selected.target.cpuFeatureProfile)
+        assertEquals(SECOND_PULLEY_DIGEST, selected.variant.sha256)
+    }
+
+    @Test
+    fun rejectsTiedVariantsWithinHighestPriorityCpuFeatureProfile() {
+        val avx2Target = cwasmTarget(CRANELIFT_PROFILE_ID, cpuFeatureProfile = "avx2", digest = CWASM_DIGEST).copy(
+            variants = listOf(
+                variant(CRANELIFT_PROFILE_ID, CWASM_DIGEST),
+                variant(OTHER_CRANELIFT_PROFILE_ID, SECOND_PULLEY_DIGEST),
+            ),
+        )
+        val baselineTarget = cwasmTarget(CRANELIFT_PROFILE_ID, cpuFeatureProfile = "baseline-v1", digest = PULLEY_DIGEST)
+        val selection = WasmlineArtifactSelector.select(
+            manifest(targets = listOf(baselineTarget, avx2Target)),
+            nativeHost(
+                formats = setOf(WasmlineArtifactFormat.CWASM),
+                profiles = mapOf(
+                    WasmlineEngineKind.CRANELIFT to setOf(CRANELIFT_PROFILE_ID, OTHER_CRANELIFT_PROFILE_ID),
+                ),
+                cpuFeatureProfiles = linkedSetOf("avx2", "baseline-v1"),
+            ),
+        )
+
+        assertIs<WasmlineArtifactSelection.Invalid>(selection)
+    }
+
     private fun manifest(targets: List<WasmlineArtifactTarget>): WasmlineManifest = WasmlineManifest(
         pluginId = "crow.wasmline.selector",
         version = "1.0.0",
@@ -144,14 +186,15 @@ class WasmlineArtifactSelectorTest {
         variants = listOf(WasmlineArtifactVariant(sha256 = RAW_DIGEST, sizeBytes = 3)),
     )
 
-    private fun cwasmTarget(profileId: String) = WasmlineArtifactTarget(
-        format = WasmlineArtifactFormat.CWASM,
-        operatingSystem = "linux",
-        architecture = "x86_64",
-        pointerWidth = 64,
-        cpuFeatureProfile = "baseline-v1",
-        variants = listOf(variant(profileId, CWASM_DIGEST)),
-    )
+    private fun cwasmTarget(profileId: String, cpuFeatureProfile: String = "baseline-v1", digest: String = CWASM_DIGEST) =
+        WasmlineArtifactTarget(
+            format = WasmlineArtifactFormat.CWASM,
+            operatingSystem = "linux",
+            architecture = "x86_64",
+            pointerWidth = 64,
+            cpuFeatureProfile = cpuFeatureProfile,
+            variants = listOf(variant(profileId, digest)),
+        )
 
     private fun pulleyTarget(profileId: String) = WasmlineArtifactTarget(
         format = WasmlineArtifactFormat.PWASM,
@@ -165,6 +208,7 @@ class WasmlineArtifactSelectorTest {
     private fun nativeHost(
         formats: Set<WasmlineArtifactFormat>,
         profiles: Map<WasmlineEngineKind, Set<String>>,
+        cpuFeatureProfiles: Set<String> = setOf("baseline-v1"),
     ): WasmlineHostArtifactTarget {
         val runtime = WasmlineNativeRuntimeInfo(
             backend = WasmlineEngineKind.CRANELIFT,
@@ -176,7 +220,7 @@ class WasmlineArtifactSelectorTest {
             operatingSystem = "linux",
             architecture = "x86_64",
             pointerWidth = 64,
-            supportedCpuFeatureProfiles = setOf("baseline-v1"),
+            supportedCpuFeatureProfiles = cpuFeatureProfiles,
         )
         return WasmlineHostArtifactTarget(
             operatingSystem = "linux",

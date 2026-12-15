@@ -35,11 +35,20 @@ data class WasmlineLoadOptions(
     val maxCacheBytes: Long = DEFAULT_MAX_CACHE_BYTES,
     val maxArtifactBytes: Long = DEFAULT_MAX_ARTIFACT_BYTES,
     val manifestLimits: WasmlineManifestLimits = WasmlineManifestLimits(),
+    val expectedPluginId: String? = null,
+    val minVersionCode: Long? = null,
+    val allowVersionDowngrade: Boolean = false,
 ) {
     init {
         require(manifestTtlMs >= 0) { "manifestTtlMs must be non-negative" }
         require(maxCacheBytes > 0) { "maxCacheBytes must be positive" }
         require(maxArtifactBytes > 0) { "maxArtifactBytes must be positive" }
+        if (expectedPluginId != null) {
+            require(expectedPluginId.isNotBlank()) { "expectedPluginId must not be blank" }
+        }
+        if (minVersionCode != null) {
+            require(minVersionCode >= 0) { "minVersionCode must be non-negative" }
+        }
     }
 
     public companion object {

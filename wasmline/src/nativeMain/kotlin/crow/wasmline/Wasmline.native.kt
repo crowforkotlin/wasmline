@@ -89,19 +89,19 @@ actual class Wasmline internal actual constructor(
                 return@memScoped byteArrayOf()
             }
 
-            if (outLen.value > Int.MAX_VALUE.toULong()) {
-                wasmline_free_memory(resultPtr)
-                return@memScoped byteArrayOf()
-            }
-            val length = outLen.value.toInt()
-            if (length == 0) {
-                wasmline_free_memory(resultPtr)
-                return@memScoped byteArrayOf()
-            }
+            try {
+                if (outLen.value > Int.MAX_VALUE.toULong()) {
+                    return@memScoped byteArrayOf()
+                }
+                val length = outLen.value.toInt()
+                if (length == 0) {
+                    return@memScoped byteArrayOf()
+                }
 
-            val resultArray = resultPtr.readBytes(length)
-            wasmline_free_memory(resultPtr)
-            resultArray
+                resultPtr.readBytes(length)
+            } finally {
+                wasmline_free_memory(resultPtr)
+            }
         }
     }
 
@@ -167,14 +167,16 @@ actual class Wasmline internal actual constructor(
             } ?: return@memScoped WasmlineComponentResourceDropResult.Rejected(
                 WasmlineFailure(WasmlineErrorCode.TRANSPORT_FAILURE, "Native Component resource drop returned no response."),
             )
-            if (outLen.value > Int.MAX_VALUE.toULong()) {
+            val carrier = try {
+                if (outLen.value > Int.MAX_VALUE.toULong()) {
+                    return@memScoped WasmlineComponentResourceDropResult.Rejected(
+                        WasmlineFailure(WasmlineErrorCode.TRANSPORT_FAILURE, "Native Component resource drop carrier is too large."),
+                    )
+                }
+                pointer.readBytes(outLen.value.toInt())
+            } finally {
                 wasmline_free_memory(pointer)
-                return@memScoped WasmlineComponentResourceDropResult.Rejected(
-                    WasmlineFailure(WasmlineErrorCode.TRANSPORT_FAILURE, "Native Component resource drop carrier is too large."),
-                )
             }
-            val carrier = pointer.readBytes(outLen.value.toInt())
-            wasmline_free_memory(pointer)
             decodeComponentResourceDropCarrier(carrier)
         }
     }
@@ -190,14 +192,16 @@ actual class Wasmline internal actual constructor(
             ?: return@memScoped WasmlineCallResult.Failure(
                 WasmlineFailure(WasmlineErrorCode.COMPONENT_RESOURCE_INVALID, "Native Host resource creation failed."),
             )
-        if (outLen.value > Int.MAX_VALUE.toULong()) {
+        val encoded = try {
+            if (outLen.value > Int.MAX_VALUE.toULong()) {
+                return@memScoped WasmlineCallResult.Failure(
+                    WasmlineFailure(WasmlineErrorCode.COMPONENT_RESOURCE_INVALID, "Native Host resource carrier is too large."),
+                )
+            }
+            pointer.readBytes(outLen.value.toInt())
+        } finally {
             wasmline_free_memory(pointer)
-            return@memScoped WasmlineCallResult.Failure(
-                WasmlineFailure(WasmlineErrorCode.COMPONENT_RESOURCE_INVALID, "Native Host resource carrier is too large."),
-            )
         }
-        val encoded = pointer.readBytes(outLen.value.toInt())
-        wasmline_free_memory(pointer)
         when (val decoded = WasmlineTypedInvocationCodec.decodeComponentArguments(encoded)) {
             is WasmlineCallResult.Failure -> decoded
 
@@ -239,14 +243,16 @@ private fun invokeTypedCarrier(
             WasmlineFailure(WasmlineErrorCode.TRANSPORT_FAILURE, "Native typed invocation returned no response."),
         )
     }
-    if (outLen.value > Int.MAX_VALUE.toULong()) {
+    val result = try {
+        if (outLen.value > Int.MAX_VALUE.toULong()) {
+            return@memScoped WasmlineCallResult.Failure(
+                WasmlineFailure(WasmlineErrorCode.TRANSPORT_FAILURE, "Native typed invocation response is too large."),
+            )
+        }
+        resultPtr.readBytes(outLen.value.toInt())
+    } finally {
         wasmline_free_memory(resultPtr)
-        return@memScoped WasmlineCallResult.Failure(
-            WasmlineFailure(WasmlineErrorCode.TRANSPORT_FAILURE, "Native typed invocation response is too large."),
-        )
     }
-    val result = resultPtr.readBytes(outLen.value.toInt())
-    wasmline_free_memory(resultPtr)
     WasmlineCallResult.Success(result)
 }
 
@@ -263,6 +269,9 @@ internal actual fun platformWasmlinePreload() {
 internal actual fun platformWasmlineShutdown() {
     ensureNativeRuntimeLoaded()
     wasmline_release_engine()
+    WasmlineCallbackRegistry.clear()
+    WasmlineComponentHostCallbackRegistry.clear()
+    NativeRawImportRegistry.clear()
 }
 
 internal actual fun platformWasmlineWarmUp(engine: WasmlineEngineKind) {
@@ -411,6 +420,10 @@ private object WasmlineCallbackRegistry {
     }
 
     fun find(key: String): WasmlineHostDispatcher? = lock.withLock { dispatchers[key] }
+
+    fun clear() {
+        lock.withLock { dispatchers.clear() }
+    }
 }
 
 /**
@@ -441,6 +454,10 @@ internal object WasmlineComponentHostCallbackRegistry {
     }
 
     fun find(key: String): WasmlineComponentHostDispatcher? = lock.withLock { dispatchers[key] }
+
+    fun clear() {
+        lock.withLock { dispatchers.clear() }
+    }
 }
 
 private fun callbackLength(value: ULong): Int? = if (value > Int.MAX_VALUE.toULong()) null else value.toInt()
@@ -455,55 +472,61 @@ internal fun nativeStaticOutboundCallback(
     payloadLen: ULong,
     outLen: CPointer<ULongVar>?,
 ): CPointer<ByteVar>? {
-    val keySize = callbackLength(keyLen)
-    val actionSize = callbackLength(actionLen)
-    val payloadSize = callbackLength(payloadLen)
-    val response = if (keySize == null || actionSize == null || payloadSize == null) {
-        WasmlineResponseCodec.encodeFailure(
-            WasmlineFailure(
-                code = WasmlineErrorCode.TRANSPORT_FAILURE,
-                message = "Native outbound callback received an oversized buffer.",
-            ),
-        )
-    } else if ((keySize > 0 && key == null) || (actionSize > 0 && action == null) || (payloadSize > 0 && payload == null)) {
-        WasmlineResponseCodec.encodeFailure(
-            WasmlineFailure(
-                code = WasmlineErrorCode.TRANSPORT_FAILURE,
-                message = "Native outbound callback received a null buffer.",
-            ),
-        )
-    } else {
-        val keyStr = key?.readBytes(keySize)?.decodeToString() ?: ""
-        val actionStr = action?.readBytes(actionSize)?.decodeToString() ?: ""
-        val payloadBytes = payload?.readBytes(payloadSize) ?: byteArrayOf()
-        val dispatcher = WasmlineCallbackRegistry.find(keyStr)
-        try {
-            if (dispatcher == null) {
-                WasmlineResponseCodec.encodeFailure(
-                    WasmlineFailure(
-                        code = WasmlineErrorCode.ACTION_NOT_BOUND,
-                        message = "No Wasmline outbound action is bound.",
-                    ),
-                )
-            } else {
-                dispatcher.dispatch(actionStr, payloadBytes)
-            }
-        } catch (error: Throwable) {
+    outLen?.pointed?.value = 0uL
+    return try {
+        val keySize = callbackLength(keyLen)
+        val actionSize = callbackLength(actionLen)
+        val payloadSize = callbackLength(payloadLen)
+        val response = if (keySize == null || actionSize == null || payloadSize == null) {
             WasmlineResponseCodec.encodeFailure(
                 WasmlineFailure(
-                    code = WasmlineErrorCode.HANDLER_FAILED,
-                    message = error.message ?: "Wasmline outbound action handler failed.",
+                    code = WasmlineErrorCode.TRANSPORT_FAILURE,
+                    message = "Native outbound callback received an oversized buffer.",
                 ),
             )
+        } else if ((keySize > 0 && key == null) || (actionSize > 0 && action == null) || (payloadSize > 0 && payload == null)) {
+            WasmlineResponseCodec.encodeFailure(
+                WasmlineFailure(
+                    code = WasmlineErrorCode.TRANSPORT_FAILURE,
+                    message = "Native outbound callback received a null buffer.",
+                ),
+            )
+        } else {
+            val keyStr = key?.readBytes(keySize)?.decodeToString() ?: ""
+            val actionStr = action?.readBytes(actionSize)?.decodeToString() ?: ""
+            val payloadBytes = payload?.readBytes(payloadSize) ?: byteArrayOf()
+            val dispatcher = WasmlineCallbackRegistry.find(keyStr)
+            try {
+                if (dispatcher == null) {
+                    WasmlineResponseCodec.encodeFailure(
+                        WasmlineFailure(
+                            code = WasmlineErrorCode.ACTION_NOT_BOUND,
+                            message = "No Wasmline outbound action is bound.",
+                        ),
+                    )
+                } else {
+                    dispatcher.dispatch(actionStr, payloadBytes)
+                }
+            } catch (error: Throwable) {
+                WasmlineResponseCodec.encodeFailure(
+                    WasmlineFailure(
+                        code = WasmlineErrorCode.HANDLER_FAILED,
+                        message = error.message ?: "Wasmline outbound action handler failed.",
+                    ),
+                )
+            }
         }
+
+        if (response.isEmpty()) return null
+
+        val result = wasmline_allocate_memory(response.size.toULong()) ?: return null
+        response.forEachIndexed { index, value -> result[index] = value }
+        outLen?.pointed?.value = response.size.toULong()
+        result
+    } catch (_: Throwable) {
+        outLen?.pointed?.value = 0uL
+        null
     }
-
-    outLen?.pointed?.value = response.size.toULong()
-    if (response.isEmpty()) return null
-
-    val result = wasmline_allocate_memory(response.size.toULong()) ?: return null
-    response.forEachIndexed { index, value -> result[index] = value }
-    return result
 }
 
 private fun encodeComponentHostFailure(code: WasmlineErrorCode, message: String): ByteArray = when (
@@ -527,55 +550,57 @@ internal fun nativeStaticComponentHostCallback(
     argumentsLen: ULong,
     outLen: CPointer<ULongVar>?,
 ): CPointer<ByteVar>? {
-    val keySize = callbackLength(keyLen)
-    val interfaceSize = callbackLength(interfaceNameLen)
-    val functionSize = callbackLength(functionNameLen)
-    val argumentsSize = callbackLength(argumentsLen)
-    val response: ByteArray? = if (keySize == null || interfaceSize == null || functionSize == null || argumentsSize == null) {
-        encodeComponentHostFailure(
-            WasmlineErrorCode.TRANSPORT_FAILURE,
-            "Native typed Component callback received an oversized buffer.",
-        )
-    } else if ((keySize > 0 && key == null) ||
-        (interfaceSize > 0 && interfaceName == null) ||
-        (functionSize > 0 && functionName == null) ||
-        (argumentsSize > 0 && arguments == null)
-    ) {
-        encodeComponentHostFailure(
-            WasmlineErrorCode.TRANSPORT_FAILURE,
-            "Native typed Component callback received a null buffer.",
-        )
-    } else {
-        val keyString = key?.readBytes(keySize)?.decodeToString() ?: ""
-        val interfaceString = interfaceName?.readBytes(interfaceSize)?.decodeToString() ?: ""
-        val functionString = functionName?.readBytes(functionSize)?.decodeToString() ?: ""
-        val argumentBytes = arguments?.readBytes(argumentsSize) ?: byteArrayOf()
-        val dispatcher = WasmlineComponentHostCallbackRegistry.find(keyString)
-        try {
-            if (dispatcher == null) {
-                encodeComponentHostFailure(
-                    WasmlineErrorCode.ACTION_NOT_BOUND,
-                    "No typed Component host adapter is bound.",
-                )
-            } else {
-                dispatcher.dispatch(interfaceString, functionString, argumentBytes)
-            }
-        } catch (error: Throwable) {
+    outLen?.pointed?.value = 0uL
+    return try {
+        val keySize = callbackLength(keyLen)
+        val interfaceSize = callbackLength(interfaceNameLen)
+        val functionSize = callbackLength(functionNameLen)
+        val argumentsSize = callbackLength(argumentsLen)
+        val response: ByteArray? = if (keySize == null || interfaceSize == null || functionSize == null || argumentsSize == null) {
             encodeComponentHostFailure(
-                WasmlineErrorCode.HANDLER_FAILED,
-                error.message ?: "Native typed Component host adapter failed.",
+                WasmlineErrorCode.TRANSPORT_FAILURE,
+                "Native typed Component callback received an oversized buffer.",
             )
+        } else if ((keySize > 0 && key == null) ||
+            (interfaceSize > 0 && interfaceName == null) ||
+            (functionSize > 0 && functionName == null) ||
+            (argumentsSize > 0 && arguments == null)
+        ) {
+            encodeComponentHostFailure(
+                WasmlineErrorCode.TRANSPORT_FAILURE,
+                "Native typed Component callback received a null buffer.",
+            )
+        } else {
+            val keyString = key?.readBytes(keySize)?.decodeToString() ?: ""
+            val interfaceString = interfaceName?.readBytes(interfaceSize)?.decodeToString() ?: ""
+            val functionString = functionName?.readBytes(functionSize)?.decodeToString() ?: ""
+            val argumentBytes = arguments?.readBytes(argumentsSize) ?: byteArrayOf()
+            val dispatcher = WasmlineComponentHostCallbackRegistry.find(keyString)
+            try {
+                if (dispatcher == null) {
+                    encodeComponentHostFailure(
+                        WasmlineErrorCode.ACTION_NOT_BOUND,
+                        "No typed Component host adapter is bound.",
+                    )
+                } else {
+                    dispatcher.dispatch(interfaceString, functionString, argumentBytes)
+                }
+            } catch (error: Throwable) {
+                encodeComponentHostFailure(
+                    WasmlineErrorCode.HANDLER_FAILED,
+                    error.message ?: "Native typed Component host adapter failed.",
+                )
+            }
         }
-    }
 
-    if (response == null) {
+        if (response == null || response.isEmpty()) return null
+
+        val result = wasmline_allocate_memory(response.size.toULong()) ?: return null
+        response.forEachIndexed { index, value -> result[index] = value }
+        outLen?.pointed?.value = response.size.toULong()
+        result
+    } catch (_: Throwable) {
         outLen?.pointed?.value = 0uL
-        return null
+        null
     }
-    outLen?.pointed?.value = response.size.toULong()
-    if (response.isEmpty()) return null
-
-    val result = wasmline_allocate_memory(response.size.toULong()) ?: return null
-    response.forEachIndexed { index, value -> result[index] = value }
-    return result
 }

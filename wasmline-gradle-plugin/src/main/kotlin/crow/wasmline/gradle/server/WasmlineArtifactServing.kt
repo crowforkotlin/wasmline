@@ -35,7 +35,11 @@ internal object WasmlineArtifactServing {
         val canonicalRoot = runCatching { normalizedRoot.toFile().canonicalFile }.getOrNull() ?: return null
         val canonicalFile = runCatching { resolved.toFile().canonicalFile }.getOrNull() ?: return null
         if (!canonicalFile.isFile) return null
-        if (!canonicalFile.toPath().startsWith(canonicalRoot.toPath())) return null
+        val canonicalRootPath = canonicalRoot.toPath()
+        val canonicalFilePath = canonicalFile.toPath()
+        if (!canonicalFilePath.startsWith(canonicalRootPath)) return null
+        val relativePath = canonicalRootPath.relativize(canonicalFilePath)
+        if (relativePath.any { segment -> segment.toString().startsWith(".") }) return null
         return canonicalFile
     }
 
@@ -61,7 +65,9 @@ internal object WasmlineArtifactServing {
                 }
 
                 override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
-                    if (attrs.isRegularFile) files += file.toFile()
+                    if (attrs.isRegularFile && !file.fileName.toString().startsWith(".")) {
+                        files += file.toFile()
+                    }
                     return FileVisitResult.CONTINUE
                 }
             },

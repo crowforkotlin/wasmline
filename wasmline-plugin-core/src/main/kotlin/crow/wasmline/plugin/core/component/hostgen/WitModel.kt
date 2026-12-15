@@ -16,7 +16,12 @@ internal data class WitInterface(
 
 internal data class WitWorld(val name: String, val imports: List<String>, val exports: List<String>)
 
-internal data class WitUse(val interfaceName: String, val names: List<String>)
+internal data class WitUseItem(val sourceName: String, val localName: String = sourceName)
+
+internal data class WitUse(val interfaceName: String, val items: List<WitUseItem>) {
+    val names: List<String>
+        get() = items.map(WitUseItem::localName)
+}
 
 internal sealed interface WitTypeDefinition {
     val name: String
@@ -38,6 +43,7 @@ internal data class WitFunction(val name: String, val parameters: List<WitField>
         FUNCTION,
         CONSTRUCTOR,
         METHOD,
+        STATIC_METHOD,
     }
 }
 

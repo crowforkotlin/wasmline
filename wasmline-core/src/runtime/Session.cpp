@@ -217,13 +217,21 @@ namespace wasmline {
         return true;
     }
 
-    /** Sets the handler for outbound host calls.
+    /** Sets the handler for outbound host calls, rejecting rebinding from an active callback.
      *
      * @param handler Handler ownership is transferred to the session.
+     * @return True when the handler was installed.
      */
-    void Session::setOutboundHandler(std::unique_ptr<OutboundHandler> handler) {
-        std::lock_guard<std::mutex> lock(sessionMutex);
+    bool Session::setOutboundHandler(std::unique_ptr<OutboundHandler> handler) {
+        if (isInvocationActive(this)) return false;
+        std::unique_lock<std::mutex> lock(sessionMutex, std::defer_lock);
+        if (activeInvocationFrames == nullptr) {
+            lock.lock();
+        } else if (!lock.try_lock()) {
+            return false;
+        }
         this->outbound.handler = std::move(handler);
+        return true;
     }
 
     /** Invokes the Core Wasmline entry point.

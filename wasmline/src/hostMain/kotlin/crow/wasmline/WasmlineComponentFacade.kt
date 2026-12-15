@@ -227,6 +227,8 @@ class WasmlineComponentInstance internal constructor(
 ) {
     private val lock = WasmlineRuntimeLock()
     private var closed = false
+    private var released = false
+    private var activeInvocations = 0
 
     val descriptor: WasmlineArtifactDescriptor
         get() = state.descriptor
@@ -234,14 +236,32 @@ class WasmlineComponentInstance internal constructor(
     fun invoke(
         export: WasmlineComponentExport,
         arguments: List<WasmlineComponentValue> = emptyList(),
-    ): WasmlineCallResult<WasmlineComponentCallResult> = lock.withLock {
-        if (closed) {
-            return@withLock componentFailure(
-                WasmlineErrorCode.SESSION_CLOSED,
-                "Component instance is closed.",
-            )
+    ): WasmlineCallResult<WasmlineComponentCallResult> {
+        var shouldReleaseAfterInvoke = false
+        return try {
+            lock.withLock {
+                if (closed) {
+                    return@withLock componentFailure(
+                        WasmlineErrorCode.SESSION_CLOSED,
+                        "Component instance is closed.",
+                    )
+                }
+                activeInvocations += 1
+                try {
+                    state.invoke(instanceKey, export.value, arguments)
+                } finally {
+                    activeInvocations -= 1
+                    if (closed && activeInvocations == 0 && !released) {
+                        released = true
+                        shouldReleaseAfterInvoke = true
+                    }
+                }
+            }
+        } finally {
+            if (shouldReleaseAfterInvoke) {
+                releaseNow()
+            }
         }
-        state.invoke(instanceKey, export.value, arguments)
     }
 
     fun <Client> link(binding: WasmlineComponentExportBinding<Client>): Client = lock.withLock {
@@ -291,20 +311,25 @@ class WasmlineComponentInstance internal constructor(
         WasmlineComponentResourceDiagnostics(activeHostResources = dispatcher.activeResourceCount())
 
     fun close() {
-        val shouldClose = lock.withLock {
-            if (closed) {
-                false
-            } else {
-                closed = true
+        val shouldRelease = lock.withLock {
+            closed = true
+            if (activeInvocations == 0 && !released) {
+                released = true
                 true
+            } else {
+                false
             }
         }
-        if (shouldClose) {
-            try {
-                state.release(instanceKey)
-            } finally {
-                dispatcher.releaseResources()
-            }
+        if (shouldRelease) {
+            releaseNow()
+        }
+    }
+
+    private fun releaseNow() {
+        try {
+            state.release(instanceKey)
+        } finally {
+            dispatcher.releaseResources()
         }
     }
 }

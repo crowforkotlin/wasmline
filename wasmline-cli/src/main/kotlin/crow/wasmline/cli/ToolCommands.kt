@@ -27,11 +27,12 @@ internal class ToolDownload : CliktCommand(name = "download") {
     private val force by option("-f", "--force").flag(default = false)
 
     override fun run() = runBlocking {
-        val tool = parseTool(toolName)
-        val selectedVersion = version ?: ToolchainCatalog.defaultVersion(tool)
-        val downloader = ToolDownloader(logger = ::echo)
+        var downloader: ToolDownloader? = null
         try {
-            val resolved = ToolResolver(ToolCache(cacheDirectory), downloader).resolve(
+            val tool = parseTool(toolName)
+            val selectedVersion = version ?: ToolchainCatalog.defaultVersion(tool)
+            val client = ToolDownloader(logger = ::echo).also { downloader = it }
+            val resolved = ToolResolver(ToolCache(cacheDirectory), client).resolve(
                 tool = tool,
                 version = selectedVersion,
                 platform = platform,
@@ -42,10 +43,11 @@ internal class ToolDownload : CliktCommand(name = "download") {
             echo("Version: " + resolved.spec.version)
             echo("Path: " + resolved.file.absolutePath)
         } catch (error: Exception) {
+            if (error is ProgramResult) throw error
             echo("Error: " + error.message, err = true)
             throw ProgramResult(1)
         } finally {
-            downloader.close()
+            downloader?.close()
         }
     }
 }

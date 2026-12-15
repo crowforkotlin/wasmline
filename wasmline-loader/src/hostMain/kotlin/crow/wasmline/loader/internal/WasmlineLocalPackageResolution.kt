@@ -10,6 +10,9 @@ import crow.wasmline.loader.WasmlineSourceResolution
 import crow.wasmline.loader.model.SignedManifestEnvelope
 import crow.wasmline.loader.model.WasmlineManifestProtocol
 import crow.wasmline.loader.toDescriptor
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.protobuf.ProtoBuf
 import okio.Path.Companion.toPath
@@ -51,16 +54,19 @@ internal object WasmlineLocalPackageResolution {
                 WasmlineErrorCode.MANIFEST_INVALID,
             )
         }
-        val manifestBytes = readHostFileBytes(manifestPath) ?: return failure(
-            "Failed to read local package manifest '${source.path}'.",
-            WasmlineLoadStage.MANIFEST_DECODING,
-            WasmlineErrorCode.ARTIFACT_IO_FAILED,
-        )
-        if (manifestBytes.size > maxManifestBytes) {
-            return failure(
+        val manifestBytes = when (val read = readHostFileBytes(manifestPath, maxManifestBytes.toLong())) {
+            is HostFileReadResult.Bytes -> read.bytes
+
+            HostFileReadResult.SizeExceeded -> return failure(
                 "Local package manifest '${source.path}' exceeds the configured manifest byte limit.",
                 WasmlineLoadStage.MANIFEST_DECODING,
                 WasmlineErrorCode.MANIFEST_INVALID,
+            )
+
+            HostFileReadResult.Failed -> return failure(
+                "Failed to read local package manifest '${source.path}'.",
+                WasmlineLoadStage.MANIFEST_DECODING,
+                WasmlineErrorCode.ARTIFACT_IO_FAILED,
             )
         }
         val envelope = try {
@@ -87,6 +93,26 @@ internal object WasmlineLocalPackageResolution {
                 verification.stage,
                 verification.code,
             )
+        }
+        request.options.expectedPluginId?.let { expectedPluginId ->
+            if (manifest.pluginId != expectedPluginId) {
+                return failure(
+                    "Local package manifest '${source.path}' pluginId '${manifest.pluginId}' " +
+                        "does not match expectedPluginId '$expectedPluginId'.",
+                    WasmlineLoadStage.SIGNATURE_VERIFICATION,
+                    WasmlineErrorCode.MANIFEST_INVALID,
+                )
+            }
+        }
+        request.options.minVersionCode?.let { minVersionCode ->
+            if (manifest.versionCode < minVersionCode) {
+                return failure(
+                    "Local package manifest '${source.path}' versionCode ${manifest.versionCode} " +
+                        "is below minVersionCode $minVersionCode.",
+                    WasmlineLoadStage.SIGNATURE_VERIFICATION,
+                    WasmlineErrorCode.MANIFEST_INVALID,
+                )
+            }
         }
         val resolvedHost = host ?: currentHostArtifactTarget
         val selected = when (val selection = WasmlineArtifactSelector.select(manifest, resolvedHost)) {
@@ -177,77 +203,91 @@ internal object WasmlineLocalPackageResolution {
         val extension = relativePath.substringAfterLast('.', missingDelimiterValue = "")
             .let { if (it.isEmpty()) ".wasm" else ".$it" }
         val target = WasmlineArtifactStaging.transientFile(directory, extension)
-        val resolution = WasmlineArtifactStaging.copyVerified(
-            sourcePath = artifactPath.toPath(),
-            target = target,
-            fileSystem = fileSystem,
-            expectedSha256 = expectedSha256,
-            expectedSizeBytes = expectedSizeBytes,
-            maxArtifactBytes = maxArtifactBytes,
-        )
-        return when (resolution) {
-            is ArtifactFileResolution.Ready -> {
-                WasmlineArtifactStaging.registerTransient(resolution.path, directory)
-                LocalArtifactOutcome.Staged(resolution.path)
-            }
+        var registeredPath: String? = null
+        return try {
+            val resolution = WasmlineArtifactStaging.copyVerified(
+                sourcePath = artifactPath.toPath(),
+                target = target,
+                fileSystem = fileSystem,
+                expectedSha256 = expectedSha256,
+                expectedSizeBytes = expectedSizeBytes,
+                maxArtifactBytes = maxArtifactBytes,
+            )
+            when (resolution) {
+                is ArtifactFileResolution.Ready -> {
+                    WasmlineArtifactStaging.registerTransient(resolution.path, directory)
+                    registeredPath = resolution.path
+                    LocalArtifactOutcome.Staged(resolution.path)
+                }
 
-            is ArtifactFileResolution.HashMismatch -> {
-                WasmlineArtifactStaging.discardTransientDirectory(fileSystem, directory)
-                LocalArtifactOutcome.Failed(
-                    failure(
-                        "Artifact '$relativePath' failed SHA-256 verification. " +
-                            "Expected $expectedSha256, actual ${resolution.actualSha256}.",
-                        WasmlineLoadStage.ARTIFACT_VALIDATION,
-                        WasmlineErrorCode.ARTIFACT_INTEGRITY_FAILED,
-                    ),
-                )
-            }
+                is ArtifactFileResolution.HashMismatch -> {
+                    WasmlineArtifactStaging.discardTransientDirectory(fileSystem, directory)
+                    LocalArtifactOutcome.Failed(
+                        failure(
+                            "Artifact '$relativePath' failed SHA-256 verification. " +
+                                "Expected $expectedSha256, actual ${resolution.actualSha256}.",
+                            WasmlineLoadStage.ARTIFACT_VALIDATION,
+                            WasmlineErrorCode.ARTIFACT_INTEGRITY_FAILED,
+                        ),
+                    )
+                }
 
-            is ArtifactFileResolution.SizeMismatch -> {
-                WasmlineArtifactStaging.discardTransientDirectory(fileSystem, directory)
-                LocalArtifactOutcome.Failed(
-                    failure(
-                        "Artifact '$relativePath' has size ${resolution.actualSizeBytes}, " +
-                            "expected $expectedSizeBytes bytes.",
-                        WasmlineLoadStage.ARTIFACT_VALIDATION,
-                        WasmlineErrorCode.ARTIFACT_INTEGRITY_FAILED,
-                    ),
-                )
-            }
+                is ArtifactFileResolution.SizeMismatch -> {
+                    WasmlineArtifactStaging.discardTransientDirectory(fileSystem, directory)
+                    LocalArtifactOutcome.Failed(
+                        failure(
+                            "Artifact '$relativePath' has size ${resolution.actualSizeBytes}, " +
+                                "expected $expectedSizeBytes bytes.",
+                            WasmlineLoadStage.ARTIFACT_VALIDATION,
+                            WasmlineErrorCode.ARTIFACT_INTEGRITY_FAILED,
+                        ),
+                    )
+                }
 
-            is ArtifactFileResolution.WriteFailure -> {
-                WasmlineArtifactStaging.discardTransientDirectory(fileSystem, directory)
-                LocalArtifactOutcome.Failed(
-                    failure(
-                        "Failed to stage artifact '$relativePath' for the runtime: " +
-                            (resolution.cause.message ?: "unknown error") + ".",
-                        WasmlineLoadStage.ARTIFACT_RESOLUTION,
-                        WasmlineErrorCode.ARTIFACT_IO_FAILED,
-                    ),
-                )
-            }
+                is ArtifactFileResolution.WriteFailure -> {
+                    WasmlineArtifactStaging.discardTransientDirectory(fileSystem, directory)
+                    LocalArtifactOutcome.Failed(
+                        failure(
+                            "Failed to stage artifact '$relativePath' for the runtime: " +
+                                (resolution.cause.message ?: "unknown error") + ".",
+                            WasmlineLoadStage.ARTIFACT_RESOLUTION,
+                            WasmlineErrorCode.ARTIFACT_IO_FAILED,
+                        ),
+                    )
+                }
 
-            is ArtifactFileResolution.HttpFailure -> {
-                WasmlineArtifactStaging.discardTransientDirectory(fileSystem, directory)
-                LocalArtifactOutcome.Failed(
-                    failure(
-                        "Failed to stage artifact '$relativePath' for the runtime.",
-                        WasmlineLoadStage.ARTIFACT_RESOLUTION,
-                        WasmlineErrorCode.ARTIFACT_IO_FAILED,
-                    ),
-                )
-            }
+                is ArtifactFileResolution.HttpFailure -> {
+                    WasmlineArtifactStaging.discardTransientDirectory(fileSystem, directory)
+                    LocalArtifactOutcome.Failed(
+                        failure(
+                            "Failed to stage artifact '$relativePath' for the runtime.",
+                            WasmlineLoadStage.ARTIFACT_RESOLUTION,
+                            WasmlineErrorCode.ARTIFACT_IO_FAILED,
+                        ),
+                    )
+                }
 
-            ArtifactFileResolution.Missing -> {
-                WasmlineArtifactStaging.discardTransientDirectory(fileSystem, directory)
-                LocalArtifactOutcome.Failed(
-                    failure(
-                        "Artifact '$relativePath' disappeared while it was staged.",
-                        WasmlineLoadStage.ARTIFACT_RESOLUTION,
-                        WasmlineErrorCode.ARTIFACT_IO_FAILED,
-                    ),
-                )
+                ArtifactFileResolution.Missing -> {
+                    WasmlineArtifactStaging.discardTransientDirectory(fileSystem, directory)
+                    LocalArtifactOutcome.Failed(
+                        failure(
+                            "Artifact '$relativePath' disappeared while it was staged.",
+                            WasmlineLoadStage.ARTIFACT_RESOLUTION,
+                            WasmlineErrorCode.ARTIFACT_IO_FAILED,
+                        ),
+                    )
+                }
             }
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) {
+                val path = registeredPath
+                if (path != null) {
+                    WasmlineTransientArtifacts.deleteIfTransient(path)
+                } else {
+                    WasmlineArtifactStaging.discardTransientDirectory(fileSystem, directory)
+                }
+            }
+            throw cancelled
         }
     }
 

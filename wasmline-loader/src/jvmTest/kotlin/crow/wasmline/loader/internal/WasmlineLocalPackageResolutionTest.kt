@@ -260,6 +260,75 @@ class WasmlineLocalPackageResolutionTest {
         assertTrue(failure.failure.message.contains("byte limit"))
     }
 
+    @Test
+    fun rejectsLocalManifestWhenExpectedPluginIdDoesNotMatch() = withPackageDirectory { root ->
+        val artifactBytes = byteArrayOf(1, 2, 3)
+        val digest = artifactBytes.toByteString().sha256().hex()
+        val manifestFile = File(root, "manifest.wlm").apply {
+            writeBytes(signAndEncode(rawManifest(digest, artifactBytes.size.toLong())))
+        }
+        val source = WasmlineSource.LocalManifestPath(manifestFile.absolutePath)
+
+        val resolution = runBlocking {
+            WasmlineLocalPackageResolution.resolve(
+                source,
+                WasmlineLoadRequest(
+                    source,
+                    options = WasmlineLoadOptions(
+                        trustedKeys = trustedKeys(),
+                        expectedPluginId = "crow.wasmline.expected",
+                    ),
+                ),
+                browserHost(),
+            )
+        }
+
+        val complete = assertIs<WasmlineSourceResolution.Complete>(resolution)
+        val failure = assertIs<WasmlineLoadState.Failure>(complete.state)
+        assertEquals(WasmlineLoadStage.SIGNATURE_VERIFICATION, failure.failure.stage)
+        assertEquals(WasmlineErrorCode.MANIFEST_INVALID, failure.failure.code)
+        assertTrue(failure.failure.message.contains("expectedPluginId"))
+    }
+
+    @Test
+    fun rejectsLocalManifestWhenVersionCodeIsBelowMinimum() = withPackageDirectory { root ->
+        val artifactBytes = byteArrayOf(1, 2, 3)
+        val digest = artifactBytes.toByteString().sha256().hex()
+        val manifestFile = File(root, "manifest.wlm").apply {
+            writeBytes(signAndEncode(rawManifest(digest, artifactBytes.size.toLong())))
+        }
+        val source = WasmlineSource.LocalManifestPath(manifestFile.absolutePath)
+
+        val resolution = runBlocking {
+            WasmlineLocalPackageResolution.resolve(
+                source,
+                WasmlineLoadRequest(
+                    source,
+                    options = WasmlineLoadOptions(
+                        trustedKeys = trustedKeys(),
+                        minVersionCode = 5L,
+                    ),
+                ),
+                browserHost(),
+            )
+        }
+
+        val complete = assertIs<WasmlineSourceResolution.Complete>(resolution)
+        val failure = assertIs<WasmlineLoadState.Failure>(complete.state)
+        assertEquals(WasmlineLoadStage.SIGNATURE_VERIFICATION, failure.failure.stage)
+        assertEquals(WasmlineErrorCode.MANIFEST_INVALID, failure.failure.code)
+        assertTrue(failure.failure.message.contains("minVersionCode"))
+    }
+
+    @Test
+    fun boundedHostFileReadRejectsFilesExceedingMaxBytes() = withPackageDirectory { root ->
+        val file = File(root, "manifest.wlm").apply { writeBytes(ByteArray(32) { it.toByte() }) }
+
+        val withinLimit = assertIs<HostFileReadResult.Bytes>(readHostFileBytes(file.absolutePath, maxBytes = 32))
+        assertEquals(32, withinLimit.bytes.size)
+        assertIs<HostFileReadResult.SizeExceeded>(readHostFileBytes(file.absolutePath, maxBytes = 31))
+    }
+
     private fun canonicalPayload(manifest: WasmlineManifest = rawManifest(DIGEST, 3)): ByteArray = ProtoBuf.encodeToByteArray(
         WasmlineManifest.serializer(),
         WasmlineManifestProtocol.canonicalize(manifest),

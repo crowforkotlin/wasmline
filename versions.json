@@ -8,6 +8,7 @@
     "wit_bindgen_version": "0.57.1",
     "kotlin_version": "2.4.0",
     "ktlint_version": "1.8.0",
+    "ktlint_sha256": "a3fd620207d5c40da6ca789b95e7f823c54e854b7fade7f613e91096a3706d75",
     "dokka_version": "2.2.0",
     "kotlin_min_version": "2.4.0",
     "agp_version": "9.3.0",

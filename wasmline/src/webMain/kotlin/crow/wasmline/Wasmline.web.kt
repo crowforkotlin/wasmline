@@ -4,6 +4,7 @@ package crow.wasmline
 
 import crow.wasmline.internal.bridge.WasmlineHostDispatcher
 import crow.wasmline.internal.core.CoreWasmBackendModule
+import crow.wasmline.internal.protocol.WasmlineResponseCodec
 import crow.wasmline.invocation.WasmlineCallResult
 import crow.wasmline.invocation.WasmlineErrorCode
 import crow.wasmline.invocation.WasmlineFailure
@@ -32,7 +33,23 @@ internal class BrowserWasmline(private val moduleKey: String) {
         WasmlineWebModuleRegistry.require(moduleKey).setDispatcher(dispatcher::dispatch)
     }
 
-    fun call(action: String, inputBytes: ByteArray): ByteArray = WasmlineWebModuleRegistry.require(moduleKey).call(action, inputBytes)
+    fun call(action: String, inputBytes: ByteArray): ByteArray {
+        if (closed) {
+            return WasmlineResponseCodec.encodeFailure(
+                WasmlineFailure(
+                    code = WasmlineErrorCode.SESSION_CLOSED,
+                    message = "Wasmline handle is closed.",
+                ),
+            )
+        }
+        val plugin = WasmlineWebModuleRegistry.find(moduleKey) ?: return WasmlineResponseCodec.encodeFailure(
+            WasmlineFailure(
+                code = WasmlineErrorCode.SESSION_CLOSED,
+                message = "Wasmline handle is closed.",
+            ),
+        )
+        return plugin.call(action, inputBytes)
+    }
 
     fun createCoreWasmBackend(): WasmlineCallResult<CoreWasmBackendModule> = if (closed) {
         coreFailure(WasmlineErrorCode.SESSION_CLOSED, "Wasmline handle is closed.")
@@ -196,6 +213,8 @@ private object WasmlineWebModuleRegistry {
             },
         )
     }
+
+    fun find(moduleKey: String): WebWasmPlugin? = serviceModules[moduleKey]
 
     fun require(moduleKey: String): WebWasmPlugin = checkNotNull(serviceModules[moduleKey]) {
         "Wasmline Service web module '$moduleKey' is not loaded."

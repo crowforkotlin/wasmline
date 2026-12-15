@@ -47,9 +47,10 @@ object WasmlineGuestServiceRuntime {
         transport: WasmlineComponentServiceOutboundTransport,
         initialize: () -> Unit,
     ): WasmlineCallResult<ByteArray> {
-        validateRequest(action, codec, payload)?.let { return WasmlineCallResult.Failure(it) }
+        validateRequestLimits(action, codec, payload)?.let { return WasmlineCallResult.Failure(it) }
         installTransport(transport)?.let { return WasmlineCallResult.Failure(it) }
         ensureInitialized(initialize)?.let { return WasmlineCallResult.Failure(it) }
+        validateCodec(codec)?.let { return WasmlineCallResult.Failure(it) }
         return WasmlineRouter.dispatch(action, payload)
     }
 
@@ -79,7 +80,7 @@ object WasmlineGuestServiceRuntime {
         return transport.invoke(action, codecId, payload)
     }
 
-    private fun validateRequest(action: String, codec: String, payload: ByteArray): WasmlineFailure? = when {
+    private fun validateRequestLimits(action: String, codec: String, payload: ByteArray): WasmlineFailure? = when {
         action.encodeToByteArray().size > MAX_ACTION_BYTES -> WasmlineFailure(
             code = WasmlineErrorCode.INVALID_PAYLOAD,
             message = "Wasmline Service action exceeds the $MAX_ACTION_BYTES-byte limit.",
@@ -95,12 +96,16 @@ object WasmlineGuestServiceRuntime {
             message = "Wasmline Service payload exceeds the $MAX_PAYLOAD_BYTES-byte limit.",
         )
 
-        codec != codecId -> WasmlineFailure(
+        else -> null
+    }
+
+    private fun validateCodec(codec: String): WasmlineFailure? = if (codec != codecId) {
+        WasmlineFailure(
             code = WasmlineErrorCode.SERIALIZATION_FAILED,
             message = "Unsupported Wasmline Service codec '$codec'. Expected '$codecId'.",
         )
-
-        else -> null
+    } else {
+        null
     }
 
     private fun installTransport(transport: WasmlineComponentServiceOutboundTransport): WasmlineFailure? {

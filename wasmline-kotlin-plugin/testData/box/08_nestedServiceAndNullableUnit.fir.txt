@@ -1,0 +1,169 @@
+FILE: 08_nestedServiceAndNullableUnit.kt
+    @FILE:R|kotlin/Suppress|(names = vararg(String(INVISIBLE_MEMBER), String(INVISIBLE_REFERENCE)) [evaluated = vararg(String(INVISIBLE_MEMBER), String(INVISIBLE_REFERENCE))])
+    package test.ir.nested
+
+    private final object NullableUnitTestFactory : R|crow/wasmline/serialization/WasmlineSerializationFactory| {
+        private constructor(): R|test/ir/nested/NullableUnitTestFactory| {
+            super<R|kotlin/Any|>()
+        }
+
+        public open override val id: R|kotlin/String| = String(nullable-unit-test)
+            public get(): R|kotlin/String|
+
+        public open override fun <T> encode(serializer: R|kotlinx/serialization/KSerializer<T>|, value: R|T|): R|kotlin/ByteArray| {
+            ^encode when () {
+                R|<local>/serializer|.R|SubstitutionOverride<kotlinx/serialization/KSerializer.descriptor: R|kotlinx/serialization/descriptors/SerialDescriptor|>|.R|kotlinx/serialization/descriptors/SerialDescriptor.isNullable| && ==(R|<local>/serializer|.R|SubstitutionOverride<kotlinx/serialization/KSerializer.descriptor: R|kotlinx/serialization/descriptors/SerialDescriptor|>|.R|kotlinx/serialization/descriptors/SerialDescriptor.serialName|, String(kotlin.Unit?)) ->  {
+                    R|kotlin/byteArrayOf|(vararg(when () {
+                        ==(R|<local>/value|, Null(null)) ->  {
+                            Byte(0)
+                        }
+                        else ->  {
+                            Byte(1)
+                        }
+                    }
+                    ))
+                }
+                else ->  {
+                    Q|crow/wasmline/serialization/WasmlineProtobufSerializationFactory|.R|crow/wasmline/serialization/WasmlineProtobufSerializationFactory.encode|<R|T|>(R|<local>/serializer|, R|<local>/value|)
+                }
+            }
+
+        }
+
+        @R|kotlin/Suppress|(names = vararg(String(UNCHECKED_CAST)) [evaluated = vararg(String(UNCHECKED_CAST))]) public open override fun <T> decode(serializer: R|kotlinx/serialization/KSerializer<T>|, payload: R|kotlin/ByteArray|): R|T| {
+            ^decode when () {
+                R|<local>/serializer|.R|SubstitutionOverride<kotlinx/serialization/KSerializer.descriptor: R|kotlinx/serialization/descriptors/SerialDescriptor|>|.R|kotlinx/serialization/descriptors/SerialDescriptor.isNullable| && ==(R|<local>/serializer|.R|SubstitutionOverride<kotlinx/serialization/KSerializer.descriptor: R|kotlinx/serialization/descriptors/SerialDescriptor|>|.R|kotlinx/serialization/descriptors/SerialDescriptor.serialName|, String(kotlin.Unit?)) ->  {
+                    (when () {
+                        ==(R|<local>/payload|.R|kotlin/collections/single|(), Int(0).R|kotlin/Int.toByte|()) ->  {
+                            Null(null)
+                        }
+                        else ->  {
+                            Q|kotlin/Unit|
+                        }
+                    }
+                     as R|T|)
+                }
+                else ->  {
+                    Q|crow/wasmline/serialization/WasmlineProtobufSerializationFactory|.R|crow/wasmline/serialization/WasmlineProtobufSerializationFactory.decode|<R|T|>(R|<local>/serializer|, R|<local>/payload|)
+                }
+            }
+
+        }
+
+    }
+    public final class OuterA : R|kotlin/Any| {
+        public constructor(): R|test/ir/nested/OuterA| {
+            super<R|kotlin/Any|>()
+        }
+
+        public abstract interface Api : R|crow/wasmline/WasmlineService| {
+            public abstract fun tag(): R|kotlin/String|
+
+            public abstract fun maybeUnit(returnUnit: R|kotlin/Boolean|): R|kotlin/Unit?|
+
+        }
+
+    }
+    public final class OuterB : R|kotlin/Any| {
+        public constructor(): R|test/ir/nested/OuterB| {
+            super<R|kotlin/Any|>()
+        }
+
+        public abstract interface Api : R|crow/wasmline/WasmlineService| {
+            public abstract fun tag(): R|kotlin/String|
+
+        }
+
+    }
+    private final class ImplA : R|test/ir/nested/OuterA.Api| {
+        public constructor(): R|test/ir/nested/ImplA| {
+            super<R|kotlin/Any|>()
+        }
+
+        public open override fun tag(): R|kotlin/String| {
+            ^tag String(A)
+        }
+
+        public open override fun maybeUnit(returnUnit: R|kotlin/Boolean|): R|kotlin/Unit?| {
+            ^maybeUnit when () {
+                R|<local>/returnUnit| ->  {
+                    Q|kotlin/Unit|
+                }
+                else ->  {
+                    Null(null)
+                }
+            }
+
+        }
+
+    }
+    private final class ImplB : R|test/ir/nested/OuterB.Api| {
+        public constructor(): R|test/ir/nested/ImplB| {
+            super<R|kotlin/Any|>()
+        }
+
+        public open override fun tag(): R|kotlin/String| {
+            ^tag String(B)
+        }
+
+    }
+    public final fun box(): R|kotlin/String| {
+        lval actions: R|kotlin/collections/MutableMap<kotlin/String, (kotlin/ByteArray) -> kotlin/ByteArray>| = R|kotlin/collections/mutableMapOf|<R|kotlin/String|, R|(kotlin/ByteArray) -> kotlin/ByteArray|>()
+        lval endpoint: R|test/ir/nested/<anonymous>| = object : <ERROR TYPE REF: HIDDEN: crow/wasmline/internal/bridge/WasmlineEndpoint is invisible> {
+            private constructor(): R|test/ir/nested/<anonymous>| {
+                super<R|kotlin/Any|>()
+            }
+
+            public open override fun invoke(action: R|kotlin/String|, payload: R|kotlin/ByteArray|): R|kotlin/ByteArray| {
+                ^invoke R|kotlin/requireNotNull|<R|(kotlin/ByteArray) -> kotlin/ByteArray|>(R|<local>/actions|.R|SubstitutionOverride<kotlin/collections/MutableMap.get: R|((kotlin/ByteArray) -> kotlin/ByteArray)?|>|(R|<local>/action|), <L> = requireNotNull@fun <anonymous>(): R|kotlin/Any| <inline=Inline, kind=UNKNOWN>  {
+                    ^ <strcat>(String(Unbound action: ), R|<local>/action|)
+                }
+                ).R|SubstitutionOverride<kotlin/Function1.invoke: R|kotlin/ByteArray|>|(R|<local>/payload|)
+            }
+
+        }
+
+        lval bridgeClassA: R|java/lang/Class<*>!| = Q|java/lang/Class|.R|java/lang/Class.forName*s|(String(test.ir.nested.OuterA_Api_WasmlineBridge))
+        lval ctorA: R|java/lang/reflect/Constructor<out kotlin/Any!>!| = R|<local>/bridgeClassA|.R|SubstitutionOverride<java/lang/Class.getConstructor: R|java/lang/reflect/Constructor<CapturedType(*)!>!|>|(vararg(<getClass>(Q|crow/wasmline/internal/bridge/WasmlineEndpoint|).R|kotlin/jvm/java|<R|crow/wasmline/internal/bridge/WasmlineEndpoint|>, <getClass>(Q|test/ir/nested/OuterA.Api|).R|kotlin/jvm/java|<R|test/ir/nested/OuterA.Api|>, <getClass>(Q|crow/wasmline/serialization/WasmlineSerializationFactory|).R|kotlin/jvm/java|<R|crow/wasmline/serialization/WasmlineSerializationFactory|>))
+        lval binderA: R|crow/wasmline/internal/bridge/WasmlineGeneratedBridge| = (R|<local>/ctorA|.R|SubstitutionOverride<java/lang/reflect/Constructor.newInstance: R|CapturedType(out kotlin/Any!)!|>|(vararg(R|<local>/endpoint|, R|test/ir/nested/ImplA.ImplA|(), Q|test/ir/nested/NullableUnitTestFactory|)) as <ERROR TYPE REF: HIDDEN: crow/wasmline/internal/bridge/WasmlineGeneratedBridge is invisible>)
+        R|<local>/binderA|.R|crow/wasmline/internal/bridge/WasmlineGeneratedBridge.bind<HIDDEN: crow/wasmline/internal/bridge/WasmlineGeneratedBridge is invisible>#|(<L> = bind@fun <anonymous>(action: R|kotlin/String|, handler: R|(kotlin/ByteArray) -> kotlin/ByteArray|): R|kotlin/Unit| <inline=Unknown>  {
+            R|<local>/actions|.R|kotlin/collections/set|<R|kotlin/String|, R|(kotlin/ByteArray) -> kotlin/ByteArray|>(R|<local>/action|, R|<local>/handler|)
+            Unit
+        }
+        )
+        lval proxyA: R|test/ir/nested/OuterA.Api| = (R|<local>/ctorA|.R|SubstitutionOverride<java/lang/reflect/Constructor.newInstance: R|CapturedType(out kotlin/Any!)!|>|(vararg(R|<local>/endpoint|, Null(null), Q|test/ir/nested/NullableUnitTestFactory|)) as R|test/ir/nested/OuterA.Api|)
+        lval bridgeClassB: R|java/lang/Class<*>!| = Q|java/lang/Class|.R|java/lang/Class.forName*s|(String(test.ir.nested.OuterB_Api_WasmlineBridge))
+        lval ctorB: R|java/lang/reflect/Constructor<out kotlin/Any!>!| = R|<local>/bridgeClassB|.R|SubstitutionOverride<java/lang/Class.getConstructor: R|java/lang/reflect/Constructor<CapturedType(*)!>!|>|(vararg(<getClass>(Q|crow/wasmline/internal/bridge/WasmlineEndpoint|).R|kotlin/jvm/java|<R|crow/wasmline/internal/bridge/WasmlineEndpoint|>, <getClass>(Q|test/ir/nested/OuterB.Api|).R|kotlin/jvm/java|<R|test/ir/nested/OuterB.Api|>, <getClass>(Q|crow/wasmline/serialization/WasmlineSerializationFactory|).R|kotlin/jvm/java|<R|crow/wasmline/serialization/WasmlineSerializationFactory|>))
+        lval binderB: R|crow/wasmline/internal/bridge/WasmlineGeneratedBridge| = (R|<local>/ctorB|.R|SubstitutionOverride<java/lang/reflect/Constructor.newInstance: R|CapturedType(out kotlin/Any!)!|>|(vararg(R|<local>/endpoint|, R|test/ir/nested/ImplB.ImplB|(), Q|crow/wasmline/serialization/WasmlineProtobufSerializationFactory|)) as <ERROR TYPE REF: HIDDEN: crow/wasmline/internal/bridge/WasmlineGeneratedBridge is invisible>)
+        R|<local>/binderB|.R|crow/wasmline/internal/bridge/WasmlineGeneratedBridge.bind<HIDDEN: crow/wasmline/internal/bridge/WasmlineGeneratedBridge is invisible>#|(<L> = bind@fun <anonymous>(action: R|kotlin/String|, handler: R|(kotlin/ByteArray) -> kotlin/ByteArray|): R|kotlin/Unit| <inline=Unknown>  {
+            R|<local>/actions|.R|kotlin/collections/set|<R|kotlin/String|, R|(kotlin/ByteArray) -> kotlin/ByteArray|>(R|<local>/action|, R|<local>/handler|)
+            Unit
+        }
+        )
+        lval proxyB: R|test/ir/nested/OuterB.Api| = (R|<local>/ctorB|.R|SubstitutionOverride<java/lang/reflect/Constructor.newInstance: R|CapturedType(out kotlin/Any!)!|>|(vararg(R|<local>/endpoint|, Null(null), Q|crow/wasmline/serialization/WasmlineProtobufSerializationFactory|)) as R|test/ir/nested/OuterB.Api|)
+        when () {
+            !=(R|<local>/proxyA|.R|test/ir/nested/OuterA.Api.tag|(), String(A)) ->  {
+                ^box <strcat>(String(OuterA.Api returned ), R|<local>/proxyA|.R|test/ir/nested/OuterA.Api.tag|())
+            }
+        }
+
+        when () {
+            !=(R|<local>/proxyB|.R|test/ir/nested/OuterB.Api.tag|(), String(B)) ->  {
+                ^box <strcat>(String(OuterB.Api returned ), R|<local>/proxyB|.R|test/ir/nested/OuterB.Api.tag|())
+            }
+        }
+
+        when () {
+            !=(R|<local>/proxyA|.R|test/ir/nested/OuterA.Api.maybeUnit|(Boolean(false)), Null(null)) ->  {
+                ^box String(Expected null from maybeUnit(false))
+            }
+        }
+
+        when () {
+            !=(R|<local>/proxyA|.R|test/ir/nested/OuterA.Api.maybeUnit|(Boolean(true)), Q|kotlin/Unit|) ->  {
+                ^box String(Expected Unit from maybeUnit(true))
+            }
+        }
+
+        ^box String(OK)
+    }

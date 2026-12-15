@@ -7,12 +7,15 @@
 
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <string_view>
-#include <vector>
 #include <unordered_map>
+#include <vector>
 
 #include "wasmline/invocation/InvocationResult.h"
 #include "wasmline/runtime/ComponentResourceDrop.h"
@@ -93,9 +96,24 @@ namespace wasmline {
             uint32_t hostRepresentation = 0;
             uint32_t hostType = 0;
         };
+        struct HostRepresentationKey {
+            uint32_t hostType = 0;
+            uint32_t representation = 0;
+
+            bool operator==(const HostRepresentationKey& other) const noexcept {
+                return hostType == other.hostType && representation == other.representation;
+            }
+        };
+
+        struct HostRepresentationKeyHash {
+            size_t operator()(const HostRepresentationKey& key) const noexcept {
+                return std::hash<uint64_t>{}((static_cast<uint64_t>(key.hostType) << 32) | key.representation);
+            }
+        };
+
         std::unordered_map<uint64_t, ResourceEntry> resources_;
         std::unordered_map<uint32_t, wasmtime_component_resource_type_t*> resourceTypes_;
-        std::unordered_map<uint32_t, ComponentResourceReference> hostRepresentations_;
+        std::unordered_map<HostRepresentationKey, ComponentResourceReference, HostRepresentationKeyHash> hostRepresentations_;
         uint64_t nextResourceHandle_ = 1;
         uint32_t nextResourceType_ = 1;
         uint32_t nextResourceGeneration_ = 1;
@@ -114,7 +132,8 @@ namespace wasmline {
         bool registerResource(wasmtime_component_resource_any_t* value, ComponentResourceOwnership ownership,
                               ComponentResourceOrigin origin, ComponentResourceReference* reference);
         ResourceDropOutcome dropResourceUnlocked(const ComponentResourceReference& reference);
-        bool notifyHostResourceDrop(uint32_t representation, uint32_t hostType = 0, InvocationResult* failure = nullptr);
+        bool notifyHostResourceDrop(uint32_t representation, uint32_t hostType, InvocationResult* failure = nullptr);
+        void commitLoweredOwnedResources(const std::vector<uint64_t>& handles);
         void clearTransientResources(const std::vector<uint64_t>& handles);
         void clearResources();
         void clearHostRepresentations();

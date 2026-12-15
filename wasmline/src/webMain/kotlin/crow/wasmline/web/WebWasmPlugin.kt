@@ -24,6 +24,7 @@ internal class WebWasmPlugin(binary: ByteArray) {
 
     private var dispatcher: ((String, ByteArray) -> ByteArray)? = null
     private var memory: WebWasmMemory? = null
+    private var closed = false
     private val entryFunction: WebWasmFunction
 
     private val invocation = WebWasmInvocationState()
@@ -49,6 +50,14 @@ internal class WebWasmPlugin(binary: ByteArray) {
      * outer invocation state, matching the native backend.
      */
     fun call(action: String, payload: ByteArray): ByteArray {
+        if (closed) {
+            return WasmlineResponseCodec.encodeFailure(
+                WasmlineFailure(
+                    code = WasmlineErrorCode.SESSION_CLOSED,
+                    message = "WebAssembly plugin is closed.",
+                ),
+            )
+        }
         invocation.begin(action, payload)?.let { return it }
         return try {
             entryFunction.invoke(
@@ -80,6 +89,7 @@ internal class WebWasmPlugin(binary: ByteArray) {
     }
 
     fun close() {
+        closed = true
         dispatcher = null
         memory = null
         invocation.reset()
@@ -118,9 +128,7 @@ internal class WebWasmPlugin(binary: ByteArray) {
             paramTypes = listOf(WebWasmType.I32, WebWasmType.I64, WebWasmType.I32),
             resultTypes = listOf(WebWasmType.I32),
         ) { args ->
-            val nanos = webNowMillis().toLong() * NANOS_PER_MILLI
-            requireMemory().write(args[2].i32(), nanos.toLeBytes())
-            listOf(WebWasmValue.I32(0))
+            listOf(WebWasmValue.I32(wasiClockTimeGet(args[0].i32(), args[2].i32())))
         }
         .function(
             module = ENV_MODULE,
@@ -193,41 +201,60 @@ internal class WebWasmPlugin(binary: ByteArray) {
         if (iovsCount < 0) return WASI_ERRNO_INVAL
         val iovecBytes = iovsCount.toLong() * IOVEC_SIZE
         val memory = requireMemory()
-        if (iovecBytes > Int.MAX_VALUE || iovecBytes > memory.byteSize) return WASI_ERRNO_INVAL
-        val iovecs = memory.read(iovsPointer, iovecBytes.toInt())
+        if (iovecBytes > Int.MAX_VALUE || !memory.isValidRange(iovsPointer, iovecBytes.toInt())) return WASI_ERRNO_INVAL
+        val iovecs = if (iovsCount == 0) EMPTY else memory.read(iovsPointer, iovecBytes.toInt())
 
         var total = 0L
         for (index in 0 until iovsCount) {
+            val pointer = iovecs.readI32Le(index * IOVEC_SIZE)
             val length = iovecs.readI32Le(index * IOVEC_SIZE + 4)
             if (length < 0) return WASI_ERRNO_INVAL
+            if (length > 0 && !memory.isValidRange(pointer, length)) return WASI_ERRNO_INVAL
             total += length
             if (total > Int.MAX_VALUE) return WASI_ERRNO_INVAL
         }
         if (!memory.isValidRange(writtenPointer, 4)) return WASI_ERRNO_INVAL
         memory.write(writtenPointer, total.toInt().toLeBytes())
 
-        val merged = ByteArray(total.toInt())
-        var cursor = 0
-        for (index in 0 until iovsCount) {
-            val pointer = iovecs.readI32Le(index * IOVEC_SIZE)
-            val length = iovecs.readI32Le(index * IOVEC_SIZE + 4)
-            if (length > 0) {
-                if (!memory.isValidRange(pointer, length)) return WASI_ERRNO_INVAL
-                val span = memory.read(pointer, length)
-                span.copyInto(merged, cursor)
-                cursor += length
+        val bufferedSize = minOf(total, MAX_LOG_BYTES.toLong()).toInt()
+        if (bufferedSize > 0) {
+            val merged = ByteArray(bufferedSize)
+            var cursor = 0
+            for (index in 0 until iovsCount) {
+                if (cursor >= bufferedSize) break
+                val pointer = iovecs.readI32Le(index * IOVEC_SIZE)
+                val length = iovecs.readI32Le(index * IOVEC_SIZE + 4)
+                if (length > 0) {
+                    val toRead = minOf(length, bufferedSize - cursor)
+                    val span = memory.read(pointer, toRead)
+                    span.copyInto(merged, cursor)
+                    cursor += toRead
+                }
             }
-        }
 
-        val text = merged.decodeToString().trimEnd()
-        if (text.isNotEmpty()) {
-            val log = WasmlineLog.logger
-            when {
-                fd == STDERR_FD && log != null -> log.error(text)
-                log != null -> log.info(text)
-                else -> println(text)
+            val text = merged.decodeToString().trimEnd()
+            if (text.isNotEmpty()) {
+                val log = WasmlineLog.logger
+                when {
+                    fd == STDERR_FD && log != null -> log.error(text)
+                    log != null -> log.info(text)
+                    else -> println(text)
+                }
             }
         }
+        return WASI_ERRNO_SUCCESS
+    }
+
+    /** Writes a WASI `clock_time_get` timestamp in nanoseconds and returns a WASI errno. */
+    private fun wasiClockTimeGet(clockId: Int, timePointer: Int): Int {
+        val nanos = when (clockId) {
+            WASI_CLOCK_REALTIME -> webNowMillis().toLong() * NANOS_PER_MILLI
+            WASI_CLOCK_MONOTONIC -> (webMonotonicMillis() * NANOS_PER_MILLI).toLong()
+            else -> return WASI_ERRNO_INVAL
+        }
+        val memory = requireMemory()
+        if (!memory.isValidRange(timePointer, 8)) return WASI_ERRNO_INVAL
+        memory.write(timePointer, nanos.toLeBytes())
         return WASI_ERRNO_SUCCESS
     }
 
@@ -307,6 +334,9 @@ internal class WebWasmPlugin(binary: ByteArray) {
         const val WASI_ERRNO_SUCCESS = 0
         const val WASI_ERRNO_BADF = 8
         const val WASI_ERRNO_INVAL = 28
+        const val WASI_CLOCK_REALTIME = 0
+        const val WASI_CLOCK_MONOTONIC = 1
+        const val MAX_LOG_BYTES = 64 * 1024
         const val MAX_RESPONSE_BYTES = 64 * 1024 * 1024
         const val MAX_RANDOM_CHUNK = 65_536
         const val NANOS_PER_MILLI = 1_000_000L

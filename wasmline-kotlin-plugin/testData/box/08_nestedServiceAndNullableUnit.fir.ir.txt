@@ -1,0 +1,684 @@
+FILE fqName:test.ir.nested fileName:/08_nestedServiceAndNullableUnit.kt
+  annotations:
+    Suppress(names = ["INVISIBLE_MEMBER", "INVISIBLE_REFERENCE"] type=kotlin.Array<out kotlin.String> varargElementType=kotlin.String)
+  CLASS CLASS name:ImplA modality:FINAL visibility:private superTypes:[test.ir.nested.OuterA.Api]
+    thisReceiver: VALUE_PARAMETER INSTANCE_RECEIVER kind:DispatchReceiver name:<this> type:test.ir.nested.ImplA
+    CONSTRUCTOR visibility:public returnType:test.ir.nested.ImplA [primary]
+      BLOCK_BODY
+        DELEGATING_CONSTRUCTOR_CALL 'public constructor <init> () declared in kotlin.Any'
+        INSTANCE_INITIALIZER_CALL classDescriptor='CLASS CLASS name:ImplA modality:FINAL visibility:private superTypes:[test.ir.nested.OuterA.Api]' type=kotlin.Unit
+    FUN FAKE_OVERRIDE name:equals visibility:public modality:OPEN returnType:kotlin.Boolean [fake_override,operator]
+      VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:kotlin.Any
+      VALUE_PARAMETER kind:Regular name:other index:1 type:kotlin.Any?
+      overridden:
+        public open fun equals (other: kotlin.Any?): kotlin.Boolean declared in test.ir.nested.OuterA.Api
+    FUN FAKE_OVERRIDE name:hashCode visibility:public modality:OPEN returnType:kotlin.Int [fake_override]
+      VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:kotlin.Any
+      overridden:
+        public open fun hashCode (): kotlin.Int declared in test.ir.nested.OuterA.Api
+    FUN FAKE_OVERRIDE name:toString visibility:public modality:OPEN returnType:kotlin.String [fake_override]
+      VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:kotlin.Any
+      overridden:
+        public open fun toString (): kotlin.String declared in test.ir.nested.OuterA.Api
+    FUN name:maybeUnit visibility:public modality:OPEN returnType:kotlin.Unit?
+      VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:test.ir.nested.ImplA
+      VALUE_PARAMETER kind:Regular name:returnUnit index:1 type:kotlin.Boolean
+      overridden:
+        public abstract fun maybeUnit (returnUnit: kotlin.Boolean): kotlin.Unit? declared in test.ir.nested.OuterA.Api
+      BLOCK_BODY
+        RETURN type=kotlin.Nothing from='public open fun maybeUnit (returnUnit: kotlin.Boolean): kotlin.Unit? declared in test.ir.nested.ImplA'
+          WHEN type=kotlin.Unit? origin=IF
+            BRANCH
+              if: GET_VAR 'returnUnit: kotlin.Boolean declared in test.ir.nested.ImplA.maybeUnit' type=kotlin.Boolean origin=null
+              then: GET_OBJECT 'CLASS IR_EXTERNAL_DECLARATION_STUB OBJECT name:Unit modality:FINAL visibility:public superTypes:[kotlin.Any]' type=kotlin.Unit
+            BRANCH
+              if: CONST Boolean type=kotlin.Boolean value=true
+              then: CONST Null type=kotlin.Nothing? value=null
+    FUN name:tag visibility:public modality:OPEN returnType:kotlin.String
+      VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:test.ir.nested.ImplA
+      overridden:
+        public abstract fun tag (): kotlin.String declared in test.ir.nested.OuterA.Api
+      BLOCK_BODY
+        RETURN type=kotlin.Nothing from='public open fun tag (): kotlin.String declared in test.ir.nested.ImplA'
+          CONST String type=kotlin.String value="A"
+  CLASS CLASS name:ImplB modality:FINAL visibility:private superTypes:[test.ir.nested.OuterB.Api]
+    thisReceiver: VALUE_PARAMETER INSTANCE_RECEIVER kind:DispatchReceiver name:<this> type:test.ir.nested.ImplB
+    CONSTRUCTOR visibility:public returnType:test.ir.nested.ImplB [primary]
+      BLOCK_BODY
+        DELEGATING_CONSTRUCTOR_CALL 'public constructor <init> () declared in kotlin.Any'
+        INSTANCE_INITIALIZER_CALL classDescriptor='CLASS CLASS name:ImplB modality:FINAL visibility:private superTypes:[test.ir.nested.OuterB.Api]' type=kotlin.Unit
+    FUN FAKE_OVERRIDE name:equals visibility:public modality:OPEN returnType:kotlin.Boolean [fake_override,operator]
+      VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:kotlin.Any
+      VALUE_PARAMETER kind:Regular name:other index:1 type:kotlin.Any?
+      overridden:
+        public open fun equals (other: kotlin.Any?): kotlin.Boolean declared in test.ir.nested.OuterB.Api
+    FUN FAKE_OVERRIDE name:hashCode visibility:public modality:OPEN returnType:kotlin.Int [fake_override]
+      VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:kotlin.Any
+      overridden:
+        public open fun hashCode (): kotlin.Int declared in test.ir.nested.OuterB.Api
+    FUN FAKE_OVERRIDE name:toString visibility:public modality:OPEN returnType:kotlin.String [fake_override]
+      VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:kotlin.Any
+      overridden:
+        public open fun toString (): kotlin.String declared in test.ir.nested.OuterB.Api
+    FUN name:tag visibility:public modality:OPEN returnType:kotlin.String
+      VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:test.ir.nested.ImplB
+      overridden:
+        public abstract fun tag (): kotlin.String declared in test.ir.nested.OuterB.Api
+      BLOCK_BODY
+        RETURN type=kotlin.Nothing from='public open fun tag (): kotlin.String declared in test.ir.nested.ImplB'
+          CONST String type=kotlin.String value="B"
+  CLASS CLASS name:OuterA modality:FINAL visibility:public superTypes:[kotlin.Any]
+    thisReceiver: VALUE_PARAMETER INSTANCE_RECEIVER kind:DispatchReceiver name:<this> type:test.ir.nested.OuterA
+    CLASS INTERFACE name:Api modality:ABSTRACT visibility:public superTypes:[crow.wasmline.WasmlineService]
+      thisReceiver: VALUE_PARAMETER INSTANCE_RECEIVER kind:DispatchReceiver name:<this> type:test.ir.nested.OuterA.Api
+      FUN FAKE_OVERRIDE name:equals visibility:public modality:OPEN returnType:kotlin.Boolean [fake_override,operator]
+        VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:kotlin.Any
+        VALUE_PARAMETER kind:Regular name:other index:1 type:kotlin.Any?
+        overridden:
+          public open fun equals (other: kotlin.Any?): kotlin.Boolean declared in crow.wasmline.WasmlineService
+      FUN FAKE_OVERRIDE name:hashCode visibility:public modality:OPEN returnType:kotlin.Int [fake_override]
+        VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:kotlin.Any
+        overridden:
+          public open fun hashCode (): kotlin.Int declared in crow.wasmline.WasmlineService
+      FUN FAKE_OVERRIDE name:toString visibility:public modality:OPEN returnType:kotlin.String [fake_override]
+        VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:kotlin.Any
+        overridden:
+          public open fun toString (): kotlin.String declared in crow.wasmline.WasmlineService
+      FUN name:maybeUnit visibility:public modality:ABSTRACT returnType:kotlin.Unit?
+        VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:test.ir.nested.OuterA.Api
+        VALUE_PARAMETER kind:Regular name:returnUnit index:1 type:kotlin.Boolean
+      FUN name:tag visibility:public modality:ABSTRACT returnType:kotlin.String
+        VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:test.ir.nested.OuterA.Api
+    CONSTRUCTOR visibility:public returnType:test.ir.nested.OuterA [primary]
+      BLOCK_BODY
+        DELEGATING_CONSTRUCTOR_CALL 'public constructor <init> () declared in kotlin.Any'
+        INSTANCE_INITIALIZER_CALL classDescriptor='CLASS CLASS name:OuterA modality:FINAL visibility:public superTypes:[kotlin.Any]' type=kotlin.Unit
+    FUN FAKE_OVERRIDE name:equals visibility:public modality:OPEN returnType:kotlin.Boolean [fake_override,operator]
+      VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:kotlin.Any
+      VALUE_PARAMETER kind:Regular name:other index:1 type:kotlin.Any?
+      overridden:
+        public open fun equals (other: kotlin.Any?): kotlin.Boolean declared in kotlin.Any
+    FUN FAKE_OVERRIDE name:hashCode visibility:public modality:OPEN returnType:kotlin.Int [fake_override]
+      VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:kotlin.Any
+      overridden:
+        public open fun hashCode (): kotlin.Int declared in kotlin.Any
+    FUN FAKE_OVERRIDE name:toString visibility:public modality:OPEN returnType:kotlin.String [fake_override]
+      VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:kotlin.Any
+      overridden:
+        public open fun toString (): kotlin.String declared in kotlin.Any
+  CLASS CLASS name:OuterA_Api_WasmlineBridge modality:FINAL visibility:public superTypes:[test.ir.nested.OuterA.Api; crow.wasmline.internal.bridge.WasmlineGeneratedBridge]
+    thisReceiver: VALUE_PARAMETER INSTANCE_RECEIVER kind:DispatchReceiver name:<this> type:test.ir.nested.OuterA_Api_WasmlineBridge
+    FIELD name:endpoint type:crow.wasmline.internal.bridge.WasmlineEndpoint visibility:private [final]
+    FIELD name:implementation type:test.ir.nested.OuterA.Api? visibility:private [final]
+    FIELD name:serializationFactory type:crow.wasmline.serialization.WasmlineSerializationFactory visibility:private [final]
+    CONSTRUCTOR visibility:public returnType:test.ir.nested.OuterA_Api_WasmlineBridge [primary]
+      VALUE_PARAMETER kind:Regular name:endpoint index:0 type:crow.wasmline.internal.bridge.WasmlineEndpoint
+      VALUE_PARAMETER kind:Regular name:implementation index:1 type:test.ir.nested.OuterA.Api?
+      VALUE_PARAMETER kind:Regular name:serializationFactory index:2 type:crow.wasmline.serialization.WasmlineSerializationFactory
+      BLOCK_BODY
+        DELEGATING_CONSTRUCTOR_CALL 'public constructor <init> () declared in kotlin.Any'
+        INSTANCE_INITIALIZER_CALL classDescriptor='CLASS CLASS name:OuterA_Api_WasmlineBridge modality:FINAL visibility:public superTypes:[test.ir.nested.OuterA.Api; crow.wasmline.internal.bridge.WasmlineGeneratedBridge]' type=kotlin.Unit
+        SET_FIELD 'FIELD name:endpoint type:crow.wasmline.internal.bridge.WasmlineEndpoint visibility:private [final] declared in test.ir.nested.OuterA_Api_WasmlineBridge' type=kotlin.Unit origin=null
+          receiver: GET_VAR '<this>: test.ir.nested.OuterA_Api_WasmlineBridge declared in test.ir.nested.OuterA_Api_WasmlineBridge' type=test.ir.nested.OuterA_Api_WasmlineBridge origin=null
+          value: GET_VAR 'endpoint: crow.wasmline.internal.bridge.WasmlineEndpoint declared in test.ir.nested.OuterA_Api_WasmlineBridge.<init>' type=crow.wasmline.internal.bridge.WasmlineEndpoint origin=null
+        SET_FIELD 'FIELD name:implementation type:test.ir.nested.OuterA.Api? visibility:private [final] declared in test.ir.nested.OuterA_Api_WasmlineBridge' type=kotlin.Unit origin=null
+          receiver: GET_VAR '<this>: test.ir.nested.OuterA_Api_WasmlineBridge declared in test.ir.nested.OuterA_Api_WasmlineBridge' type=test.ir.nested.OuterA_Api_WasmlineBridge origin=null
+          value: GET_VAR 'implementation: test.ir.nested.OuterA.Api? declared in test.ir.nested.OuterA_Api_WasmlineBridge.<init>' type=test.ir.nested.OuterA.Api? origin=null
+        SET_FIELD 'FIELD name:serializationFactory type:crow.wasmline.serialization.WasmlineSerializationFactory visibility:private [final] declared in test.ir.nested.OuterA_Api_WasmlineBridge' type=kotlin.Unit origin=null
+          receiver: GET_VAR '<this>: test.ir.nested.OuterA_Api_WasmlineBridge declared in test.ir.nested.OuterA_Api_WasmlineBridge' type=test.ir.nested.OuterA_Api_WasmlineBridge origin=null
+          value: GET_VAR 'serializationFactory: crow.wasmline.serialization.WasmlineSerializationFactory declared in test.ir.nested.OuterA_Api_WasmlineBridge.<init>' type=crow.wasmline.serialization.WasmlineSerializationFactory origin=null
+    FUN name:bind visibility:public modality:FINAL returnType:kotlin.Unit
+      VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:test.ir.nested.OuterA_Api_WasmlineBridge
+      VALUE_PARAMETER kind:Regular name:registerAction index:1 type:kotlin.Function2<kotlin.String, kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray>, kotlin.Unit>
+      overridden:
+        public abstract fun bind (registerAction: kotlin.Function2<kotlin.String, kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray>, kotlin.Unit>): kotlin.Unit declared in crow.wasmline.internal.bridge.WasmlineGeneratedBridge
+      BLOCK_BODY
+        CALL 'public abstract fun invoke (p1: P1 of kotlin.Function2, p2: P2 of kotlin.Function2): R of kotlin.Function2 declared in kotlin.Function2' type=R of kotlin.Function2 origin=null
+          ARG <this>: GET_VAR 'registerAction: kotlin.Function2<kotlin.String, kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray>, kotlin.Unit> declared in test.ir.nested.OuterA_Api_WasmlineBridge.bind' type=kotlin.Function2<kotlin.String, kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray>, kotlin.Unit> origin=null
+          ARG p1: CONST String type=kotlin.String value="test.ir.nested.OuterA.Api#tag"
+          ARG p2: FUN_EXPR type=kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray> origin=LAMBDA
+            FUN LOCAL_FUNCTION_FOR_LAMBDA name:<anonymous> visibility:local modality:FINAL returnType:kotlin.ByteArray
+              VALUE_PARAMETER kind:Regular name:payload index:0 type:kotlin.ByteArray
+              BLOCK_BODY
+                RETURN type=kotlin.ByteArray from='local final fun <anonymous> (payload: kotlin.ByteArray): kotlin.ByteArray declared in test.ir.nested.OuterA_Api_WasmlineBridge.bind'
+                  CALL 'public abstract fun invoke (action: kotlin.String, payload: kotlin.ByteArray): kotlin.ByteArray declared in crow.wasmline.internal.bridge.WasmlineGeneratedBridge' type=kotlin.ByteArray origin=null
+                    ARG <this>: GET_VAR '<this>: test.ir.nested.OuterA_Api_WasmlineBridge declared in test.ir.nested.OuterA_Api_WasmlineBridge.bind' type=test.ir.nested.OuterA_Api_WasmlineBridge origin=null
+                    ARG action: CONST String type=kotlin.String value="test.ir.nested.OuterA.Api#tag"
+                    ARG payload: GET_VAR 'payload: kotlin.ByteArray declared in test.ir.nested.OuterA_Api_WasmlineBridge.bind.<anonymous>' type=kotlin.ByteArray origin=null
+        CALL 'public abstract fun invoke (p1: P1 of kotlin.Function2, p2: P2 of kotlin.Function2): R of kotlin.Function2 declared in kotlin.Function2' type=R of kotlin.Function2 origin=null
+          ARG <this>: GET_VAR 'registerAction: kotlin.Function2<kotlin.String, kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray>, kotlin.Unit> declared in test.ir.nested.OuterA_Api_WasmlineBridge.bind' type=kotlin.Function2<kotlin.String, kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray>, kotlin.Unit> origin=null
+          ARG p1: CONST String type=kotlin.String value="test.ir.nested.OuterA.Api#maybeUnit"
+          ARG p2: FUN_EXPR type=kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray> origin=LAMBDA
+            FUN LOCAL_FUNCTION_FOR_LAMBDA name:<anonymous> visibility:local modality:FINAL returnType:kotlin.ByteArray
+              VALUE_PARAMETER kind:Regular name:payload index:0 type:kotlin.ByteArray
+              BLOCK_BODY
+                RETURN type=kotlin.ByteArray from='local final fun <anonymous> (payload: kotlin.ByteArray): kotlin.ByteArray declared in test.ir.nested.OuterA_Api_WasmlineBridge.bind'
+                  CALL 'public abstract fun invoke (action: kotlin.String, payload: kotlin.ByteArray): kotlin.ByteArray declared in crow.wasmline.internal.bridge.WasmlineGeneratedBridge' type=kotlin.ByteArray origin=null
+                    ARG <this>: GET_VAR '<this>: test.ir.nested.OuterA_Api_WasmlineBridge declared in test.ir.nested.OuterA_Api_WasmlineBridge.bind' type=test.ir.nested.OuterA_Api_WasmlineBridge origin=null
+                    ARG action: CONST String type=kotlin.String value="test.ir.nested.OuterA.Api#maybeUnit"
+                    ARG payload: GET_VAR 'payload: kotlin.ByteArray declared in test.ir.nested.OuterA_Api_WasmlineBridge.bind.<anonymous>' type=kotlin.ByteArray origin=null
+    FUN name:invoke visibility:public modality:FINAL returnType:kotlin.ByteArray [operator]
+      VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:test.ir.nested.OuterA_Api_WasmlineBridge
+      VALUE_PARAMETER kind:Regular name:action index:1 type:kotlin.String
+      VALUE_PARAMETER kind:Regular name:payload index:2 type:kotlin.ByteArray
+      overridden:
+        public abstract fun invoke (action: kotlin.String, payload: kotlin.ByteArray): kotlin.ByteArray declared in crow.wasmline.internal.bridge.WasmlineGeneratedBridge
+      BLOCK_BODY
+        WHEN type=kotlin.Unit origin=null
+          BRANCH
+            if: CALL 'public final fun EQEQ (arg0: kotlin.Any?, arg1: kotlin.Any?): kotlin.Boolean declared in kotlin.internal.ir' type=kotlin.Boolean origin=EQEQ
+              ARG arg0: GET_VAR 'action: kotlin.String declared in test.ir.nested.OuterA_Api_WasmlineBridge.invoke' type=kotlin.String origin=null
+              ARG arg1: CONST String type=kotlin.String value="test.ir.nested.OuterA.Api#tag"
+            then: RETURN type=kotlin.ByteArray from='public final fun invoke (action: kotlin.String, payload: kotlin.ByteArray): kotlin.ByteArray declared in test.ir.nested.OuterA_Api_WasmlineBridge'
+              CALL 'internal final fun encodeGeneratedValue <T> (factory: crow.wasmline.serialization.WasmlineSerializationFactory, value: T of crow.wasmline.internal.bridge.encodeGeneratedValue): kotlin.ByteArray declared in crow.wasmline.internal.bridge' type=kotlin.ByteArray origin=null
+                TYPE_ARG T: kotlin.String
+                ARG factory: GET_FIELD 'FIELD name:serializationFactory type:crow.wasmline.serialization.WasmlineSerializationFactory visibility:private [final] declared in test.ir.nested.OuterA_Api_WasmlineBridge' type=crow.wasmline.serialization.WasmlineSerializationFactory origin=null
+                  receiver: GET_VAR '<this>: test.ir.nested.OuterA_Api_WasmlineBridge declared in test.ir.nested.OuterA_Api_WasmlineBridge.invoke' type=test.ir.nested.OuterA_Api_WasmlineBridge origin=null
+                ARG value: CALL 'public abstract fun tag (): kotlin.String declared in test.ir.nested.OuterA.Api' type=kotlin.String origin=null
+                  ARG <this>: CALL 'internal final fun requireGeneratedImplementation <T> (implementation: T of crow.wasmline.internal.bridge.requireGeneratedImplementation?, contractId: kotlin.String): T of crow.wasmline.internal.bridge.requireGeneratedImplementation declared in crow.wasmline.internal.bridge' type=test.ir.nested.OuterA.Api origin=null
+                    TYPE_ARG T: test.ir.nested.OuterA.Api
+                    ARG implementation: GET_FIELD 'FIELD name:implementation type:test.ir.nested.OuterA.Api? visibility:private [final] declared in test.ir.nested.OuterA_Api_WasmlineBridge' type=test.ir.nested.OuterA.Api? origin=null
+                      receiver: GET_VAR '<this>: test.ir.nested.OuterA_Api_WasmlineBridge declared in test.ir.nested.OuterA_Api_WasmlineBridge.invoke' type=test.ir.nested.OuterA_Api_WasmlineBridge origin=null
+                    ARG contractId: CONST String type=kotlin.String value="test.ir.nested.OuterA.Api"
+        WHEN type=kotlin.Unit origin=null
+          BRANCH
+            if: CALL 'public final fun EQEQ (arg0: kotlin.Any?, arg1: kotlin.Any?): kotlin.Boolean declared in kotlin.internal.ir' type=kotlin.Boolean origin=EQEQ
+              ARG arg0: GET_VAR 'action: kotlin.String declared in test.ir.nested.OuterA_Api_WasmlineBridge.invoke' type=kotlin.String origin=null
+              ARG arg1: CONST String type=kotlin.String value="test.ir.nested.OuterA.Api#maybeUnit"
+            then: RETURN type=kotlin.ByteArray from='public final fun invoke (action: kotlin.String, payload: kotlin.ByteArray): kotlin.ByteArray declared in test.ir.nested.OuterA_Api_WasmlineBridge'
+              CALL 'internal final fun encodeGeneratedValue <T> (factory: crow.wasmline.serialization.WasmlineSerializationFactory, value: T of crow.wasmline.internal.bridge.encodeGeneratedValue): kotlin.ByteArray declared in crow.wasmline.internal.bridge' type=kotlin.ByteArray origin=null
+                TYPE_ARG T: kotlin.Unit?
+                ARG factory: GET_FIELD 'FIELD name:serializationFactory type:crow.wasmline.serialization.WasmlineSerializationFactory visibility:private [final] declared in test.ir.nested.OuterA_Api_WasmlineBridge' type=crow.wasmline.serialization.WasmlineSerializationFactory origin=null
+                  receiver: GET_VAR '<this>: test.ir.nested.OuterA_Api_WasmlineBridge declared in test.ir.nested.OuterA_Api_WasmlineBridge.invoke' type=test.ir.nested.OuterA_Api_WasmlineBridge origin=null
+                ARG value: CALL 'public abstract fun maybeUnit (returnUnit: kotlin.Boolean): kotlin.Unit? declared in test.ir.nested.OuterA.Api' type=kotlin.Unit? origin=null
+                  ARG <this>: CALL 'internal final fun requireGeneratedImplementation <T> (implementation: T of crow.wasmline.internal.bridge.requireGeneratedImplementation?, contractId: kotlin.String): T of crow.wasmline.internal.bridge.requireGeneratedImplementation declared in crow.wasmline.internal.bridge' type=test.ir.nested.OuterA.Api origin=null
+                    TYPE_ARG T: test.ir.nested.OuterA.Api
+                    ARG implementation: GET_FIELD 'FIELD name:implementation type:test.ir.nested.OuterA.Api? visibility:private [final] declared in test.ir.nested.OuterA_Api_WasmlineBridge' type=test.ir.nested.OuterA.Api? origin=null
+                      receiver: GET_VAR '<this>: test.ir.nested.OuterA_Api_WasmlineBridge declared in test.ir.nested.OuterA_Api_WasmlineBridge.invoke' type=test.ir.nested.OuterA_Api_WasmlineBridge origin=null
+                    ARG contractId: CONST String type=kotlin.String value="test.ir.nested.OuterA.Api"
+                  ARG returnUnit: CALL 'internal final fun decodeGeneratedValue <T> (factory: crow.wasmline.serialization.WasmlineSerializationFactory, payload: kotlin.ByteArray): T of crow.wasmline.internal.bridge.decodeGeneratedValue declared in crow.wasmline.internal.bridge' type=kotlin.Boolean origin=null
+                    TYPE_ARG T: kotlin.Boolean
+                    ARG factory: GET_FIELD 'FIELD name:serializationFactory type:crow.wasmline.serialization.WasmlineSerializationFactory visibility:private [final] declared in test.ir.nested.OuterA_Api_WasmlineBridge' type=crow.wasmline.serialization.WasmlineSerializationFactory origin=null
+                      receiver: GET_VAR '<this>: test.ir.nested.OuterA_Api_WasmlineBridge declared in test.ir.nested.OuterA_Api_WasmlineBridge.invoke' type=test.ir.nested.OuterA_Api_WasmlineBridge origin=null
+                    ARG payload: GET_VAR 'payload: kotlin.ByteArray declared in test.ir.nested.OuterA_Api_WasmlineBridge.invoke' type=kotlin.ByteArray origin=null
+        RETURN type=kotlin.Nothing from='public final fun invoke (action: kotlin.String, payload: kotlin.ByteArray): kotlin.ByteArray declared in test.ir.nested.OuterA_Api_WasmlineBridge'
+          CALL 'internal final fun unknownGeneratedAction (contractId: kotlin.String, action: kotlin.String): kotlin.Nothing declared in crow.wasmline.internal.bridge' type=kotlin.Nothing origin=null
+            ARG contractId: CONST String type=kotlin.String value="test.ir.nested.OuterA.Api"
+            ARG action: GET_VAR 'action: kotlin.String declared in test.ir.nested.OuterA_Api_WasmlineBridge.invoke' type=kotlin.String origin=null
+    FUN name:maybeUnit visibility:public modality:FINAL returnType:kotlin.Unit?
+      VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:test.ir.nested.OuterA_Api_WasmlineBridge
+      VALUE_PARAMETER kind:Regular name:returnUnit index:1 type:kotlin.Boolean
+      overridden:
+        public abstract fun maybeUnit (returnUnit: kotlin.Boolean): kotlin.Unit? declared in test.ir.nested.OuterA.Api
+      BLOCK_BODY
+        RETURN type=kotlin.Unit? from='public final fun maybeUnit (returnUnit: kotlin.Boolean): kotlin.Unit? declared in test.ir.nested.OuterA_Api_WasmlineBridge'
+          CALL 'internal final fun decodeGeneratedValue <T> (factory: crow.wasmline.serialization.WasmlineSerializationFactory, payload: kotlin.ByteArray): T of crow.wasmline.internal.bridge.decodeGeneratedValue declared in crow.wasmline.internal.bridge' type=kotlin.Unit? origin=null
+            TYPE_ARG T: kotlin.Unit?
+            ARG factory: GET_FIELD 'FIELD name:serializationFactory type:crow.wasmline.serialization.WasmlineSerializationFactory visibility:private [final] declared in test.ir.nested.OuterA_Api_WasmlineBridge' type=crow.wasmline.serialization.WasmlineSerializationFactory origin=null
+              receiver: GET_VAR '<this>: test.ir.nested.OuterA_Api_WasmlineBridge declared in test.ir.nested.OuterA_Api_WasmlineBridge.maybeUnit' type=test.ir.nested.OuterA_Api_WasmlineBridge origin=null
+            ARG payload: CALL 'public abstract fun invoke (action: kotlin.String, payload: kotlin.ByteArray): kotlin.ByteArray declared in crow.wasmline.internal.bridge.WasmlineEndpoint' type=kotlin.ByteArray origin=null
+              ARG <this>: GET_FIELD 'FIELD name:endpoint type:crow.wasmline.internal.bridge.WasmlineEndpoint visibility:private [final] declared in test.ir.nested.OuterA_Api_WasmlineBridge' type=crow.wasmline.internal.bridge.WasmlineEndpoint origin=null
+                receiver: GET_VAR '<this>: test.ir.nested.OuterA_Api_WasmlineBridge declared in test.ir.nested.OuterA_Api_WasmlineBridge.maybeUnit' type=test.ir.nested.OuterA_Api_WasmlineBridge origin=null
+              ARG action: CONST String type=kotlin.String value="test.ir.nested.OuterA.Api#maybeUnit"
+              ARG payload: CALL 'internal final fun encodeGeneratedValue <T> (factory: crow.wasmline.serialization.WasmlineSerializationFactory, value: T of crow.wasmline.internal.bridge.encodeGeneratedValue): kotlin.ByteArray declared in crow.wasmline.internal.bridge' type=kotlin.ByteArray origin=null
+                TYPE_ARG T: kotlin.Boolean
+                ARG factory: GET_FIELD 'FIELD name:serializationFactory type:crow.wasmline.serialization.WasmlineSerializationFactory visibility:private [final] declared in test.ir.nested.OuterA_Api_WasmlineBridge' type=crow.wasmline.serialization.WasmlineSerializationFactory origin=null
+                  receiver: GET_VAR '<this>: test.ir.nested.OuterA_Api_WasmlineBridge declared in test.ir.nested.OuterA_Api_WasmlineBridge.maybeUnit' type=test.ir.nested.OuterA_Api_WasmlineBridge origin=null
+                ARG value: GET_VAR 'returnUnit: kotlin.Boolean declared in test.ir.nested.OuterA_Api_WasmlineBridge.maybeUnit' type=kotlin.Boolean origin=null
+    FUN name:tag visibility:public modality:FINAL returnType:kotlin.String
+      VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:test.ir.nested.OuterA_Api_WasmlineBridge
+      overridden:
+        public abstract fun tag (): kotlin.String declared in test.ir.nested.OuterA.Api
+      BLOCK_BODY
+        RETURN type=kotlin.String from='public final fun tag (): kotlin.String declared in test.ir.nested.OuterA_Api_WasmlineBridge'
+          CALL 'internal final fun decodeGeneratedValue <T> (factory: crow.wasmline.serialization.WasmlineSerializationFactory, payload: kotlin.ByteArray): T of crow.wasmline.internal.bridge.decodeGeneratedValue declared in crow.wasmline.internal.bridge' type=kotlin.String origin=null
+            TYPE_ARG T: kotlin.String
+            ARG factory: GET_FIELD 'FIELD name:serializationFactory type:crow.wasmline.serialization.WasmlineSerializationFactory visibility:private [final] declared in test.ir.nested.OuterA_Api_WasmlineBridge' type=crow.wasmline.serialization.WasmlineSerializationFactory origin=null
+              receiver: GET_VAR '<this>: test.ir.nested.OuterA_Api_WasmlineBridge declared in test.ir.nested.OuterA_Api_WasmlineBridge.tag' type=test.ir.nested.OuterA_Api_WasmlineBridge origin=null
+            ARG payload: CALL 'public abstract fun invoke (action: kotlin.String, payload: kotlin.ByteArray): kotlin.ByteArray declared in crow.wasmline.internal.bridge.WasmlineEndpoint' type=kotlin.ByteArray origin=null
+              ARG <this>: GET_FIELD 'FIELD name:endpoint type:crow.wasmline.internal.bridge.WasmlineEndpoint visibility:private [final] declared in test.ir.nested.OuterA_Api_WasmlineBridge' type=crow.wasmline.internal.bridge.WasmlineEndpoint origin=null
+                receiver: GET_VAR '<this>: test.ir.nested.OuterA_Api_WasmlineBridge declared in test.ir.nested.OuterA_Api_WasmlineBridge.tag' type=test.ir.nested.OuterA_Api_WasmlineBridge origin=null
+              ARG action: CONST String type=kotlin.String value="test.ir.nested.OuterA.Api#tag"
+              ARG payload: CALL 'internal final fun emptyPayload (): kotlin.ByteArray declared in crow.wasmline.internal.bridge' type=kotlin.ByteArray origin=null
+  CLASS CLASS name:OuterB modality:FINAL visibility:public superTypes:[kotlin.Any]
+    thisReceiver: VALUE_PARAMETER INSTANCE_RECEIVER kind:DispatchReceiver name:<this> type:test.ir.nested.OuterB
+    CLASS INTERFACE name:Api modality:ABSTRACT visibility:public superTypes:[crow.wasmline.WasmlineService]
+      thisReceiver: VALUE_PARAMETER INSTANCE_RECEIVER kind:DispatchReceiver name:<this> type:test.ir.nested.OuterB.Api
+      FUN FAKE_OVERRIDE name:equals visibility:public modality:OPEN returnType:kotlin.Boolean [fake_override,operator]
+        VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:kotlin.Any
+        VALUE_PARAMETER kind:Regular name:other index:1 type:kotlin.Any?
+        overridden:
+          public open fun equals (other: kotlin.Any?): kotlin.Boolean declared in crow.wasmline.WasmlineService
+      FUN FAKE_OVERRIDE name:hashCode visibility:public modality:OPEN returnType:kotlin.Int [fake_override]
+        VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:kotlin.Any
+        overridden:
+          public open fun hashCode (): kotlin.Int declared in crow.wasmline.WasmlineService
+      FUN FAKE_OVERRIDE name:toString visibility:public modality:OPEN returnType:kotlin.String [fake_override]
+        VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:kotlin.Any
+        overridden:
+          public open fun toString (): kotlin.String declared in crow.wasmline.WasmlineService
+      FUN name:tag visibility:public modality:ABSTRACT returnType:kotlin.String
+        VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:test.ir.nested.OuterB.Api
+    CONSTRUCTOR visibility:public returnType:test.ir.nested.OuterB [primary]
+      BLOCK_BODY
+        DELEGATING_CONSTRUCTOR_CALL 'public constructor <init> () declared in kotlin.Any'
+        INSTANCE_INITIALIZER_CALL classDescriptor='CLASS CLASS name:OuterB modality:FINAL visibility:public superTypes:[kotlin.Any]' type=kotlin.Unit
+    FUN FAKE_OVERRIDE name:equals visibility:public modality:OPEN returnType:kotlin.Boolean [fake_override,operator]
+      VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:kotlin.Any
+      VALUE_PARAMETER kind:Regular name:other index:1 type:kotlin.Any?
+      overridden:
+        public open fun equals (other: kotlin.Any?): kotlin.Boolean declared in kotlin.Any
+    FUN FAKE_OVERRIDE name:hashCode visibility:public modality:OPEN returnType:kotlin.Int [fake_override]
+      VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:kotlin.Any
+      overridden:
+        public open fun hashCode (): kotlin.Int declared in kotlin.Any
+    FUN FAKE_OVERRIDE name:toString visibility:public modality:OPEN returnType:kotlin.String [fake_override]
+      VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:kotlin.Any
+      overridden:
+        public open fun toString (): kotlin.String declared in kotlin.Any
+  CLASS CLASS name:OuterB_Api_WasmlineBridge modality:FINAL visibility:public superTypes:[test.ir.nested.OuterB.Api; crow.wasmline.internal.bridge.WasmlineGeneratedBridge]
+    thisReceiver: VALUE_PARAMETER INSTANCE_RECEIVER kind:DispatchReceiver name:<this> type:test.ir.nested.OuterB_Api_WasmlineBridge
+    FIELD name:endpoint type:crow.wasmline.internal.bridge.WasmlineEndpoint visibility:private [final]
+    FIELD name:implementation type:test.ir.nested.OuterB.Api? visibility:private [final]
+    FIELD name:serializationFactory type:crow.wasmline.serialization.WasmlineSerializationFactory visibility:private [final]
+    CONSTRUCTOR visibility:public returnType:test.ir.nested.OuterB_Api_WasmlineBridge [primary]
+      VALUE_PARAMETER kind:Regular name:endpoint index:0 type:crow.wasmline.internal.bridge.WasmlineEndpoint
+      VALUE_PARAMETER kind:Regular name:implementation index:1 type:test.ir.nested.OuterB.Api?
+      VALUE_PARAMETER kind:Regular name:serializationFactory index:2 type:crow.wasmline.serialization.WasmlineSerializationFactory
+      BLOCK_BODY
+        DELEGATING_CONSTRUCTOR_CALL 'public constructor <init> () declared in kotlin.Any'
+        INSTANCE_INITIALIZER_CALL classDescriptor='CLASS CLASS name:OuterB_Api_WasmlineBridge modality:FINAL visibility:public superTypes:[test.ir.nested.OuterB.Api; crow.wasmline.internal.bridge.WasmlineGeneratedBridge]' type=kotlin.Unit
+        SET_FIELD 'FIELD name:endpoint type:crow.wasmline.internal.bridge.WasmlineEndpoint visibility:private [final] declared in test.ir.nested.OuterB_Api_WasmlineBridge' type=kotlin.Unit origin=null
+          receiver: GET_VAR '<this>: test.ir.nested.OuterB_Api_WasmlineBridge declared in test.ir.nested.OuterB_Api_WasmlineBridge' type=test.ir.nested.OuterB_Api_WasmlineBridge origin=null
+          value: GET_VAR 'endpoint: crow.wasmline.internal.bridge.WasmlineEndpoint declared in test.ir.nested.OuterB_Api_WasmlineBridge.<init>' type=crow.wasmline.internal.bridge.WasmlineEndpoint origin=null
+        SET_FIELD 'FIELD name:implementation type:test.ir.nested.OuterB.Api? visibility:private [final] declared in test.ir.nested.OuterB_Api_WasmlineBridge' type=kotlin.Unit origin=null
+          receiver: GET_VAR '<this>: test.ir.nested.OuterB_Api_WasmlineBridge declared in test.ir.nested.OuterB_Api_WasmlineBridge' type=test.ir.nested.OuterB_Api_WasmlineBridge origin=null
+          value: GET_VAR 'implementation: test.ir.nested.OuterB.Api? declared in test.ir.nested.OuterB_Api_WasmlineBridge.<init>' type=test.ir.nested.OuterB.Api? origin=null
+        SET_FIELD 'FIELD name:serializationFactory type:crow.wasmline.serialization.WasmlineSerializationFactory visibility:private [final] declared in test.ir.nested.OuterB_Api_WasmlineBridge' type=kotlin.Unit origin=null
+          receiver: GET_VAR '<this>: test.ir.nested.OuterB_Api_WasmlineBridge declared in test.ir.nested.OuterB_Api_WasmlineBridge' type=test.ir.nested.OuterB_Api_WasmlineBridge origin=null
+          value: GET_VAR 'serializationFactory: crow.wasmline.serialization.WasmlineSerializationFactory declared in test.ir.nested.OuterB_Api_WasmlineBridge.<init>' type=crow.wasmline.serialization.WasmlineSerializationFactory origin=null
+    FUN name:bind visibility:public modality:FINAL returnType:kotlin.Unit
+      VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:test.ir.nested.OuterB_Api_WasmlineBridge
+      VALUE_PARAMETER kind:Regular name:registerAction index:1 type:kotlin.Function2<kotlin.String, kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray>, kotlin.Unit>
+      overridden:
+        public abstract fun bind (registerAction: kotlin.Function2<kotlin.String, kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray>, kotlin.Unit>): kotlin.Unit declared in crow.wasmline.internal.bridge.WasmlineGeneratedBridge
+      BLOCK_BODY
+        CALL 'public abstract fun invoke (p1: P1 of kotlin.Function2, p2: P2 of kotlin.Function2): R of kotlin.Function2 declared in kotlin.Function2' type=R of kotlin.Function2 origin=null
+          ARG <this>: GET_VAR 'registerAction: kotlin.Function2<kotlin.String, kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray>, kotlin.Unit> declared in test.ir.nested.OuterB_Api_WasmlineBridge.bind' type=kotlin.Function2<kotlin.String, kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray>, kotlin.Unit> origin=null
+          ARG p1: CONST String type=kotlin.String value="test.ir.nested.OuterB.Api#tag"
+          ARG p2: FUN_EXPR type=kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray> origin=LAMBDA
+            FUN LOCAL_FUNCTION_FOR_LAMBDA name:<anonymous> visibility:local modality:FINAL returnType:kotlin.ByteArray
+              VALUE_PARAMETER kind:Regular name:payload index:0 type:kotlin.ByteArray
+              BLOCK_BODY
+                RETURN type=kotlin.ByteArray from='local final fun <anonymous> (payload: kotlin.ByteArray): kotlin.ByteArray declared in test.ir.nested.OuterB_Api_WasmlineBridge.bind'
+                  CALL 'public abstract fun invoke (action: kotlin.String, payload: kotlin.ByteArray): kotlin.ByteArray declared in crow.wasmline.internal.bridge.WasmlineGeneratedBridge' type=kotlin.ByteArray origin=null
+                    ARG <this>: GET_VAR '<this>: test.ir.nested.OuterB_Api_WasmlineBridge declared in test.ir.nested.OuterB_Api_WasmlineBridge.bind' type=test.ir.nested.OuterB_Api_WasmlineBridge origin=null
+                    ARG action: CONST String type=kotlin.String value="test.ir.nested.OuterB.Api#tag"
+                    ARG payload: GET_VAR 'payload: kotlin.ByteArray declared in test.ir.nested.OuterB_Api_WasmlineBridge.bind.<anonymous>' type=kotlin.ByteArray origin=null
+    FUN name:invoke visibility:public modality:FINAL returnType:kotlin.ByteArray [operator]
+      VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:test.ir.nested.OuterB_Api_WasmlineBridge
+      VALUE_PARAMETER kind:Regular name:action index:1 type:kotlin.String
+      VALUE_PARAMETER kind:Regular name:payload index:2 type:kotlin.ByteArray
+      overridden:
+        public abstract fun invoke (action: kotlin.String, payload: kotlin.ByteArray): kotlin.ByteArray declared in crow.wasmline.internal.bridge.WasmlineGeneratedBridge
+      BLOCK_BODY
+        WHEN type=kotlin.Unit origin=null
+          BRANCH
+            if: CALL 'public final fun EQEQ (arg0: kotlin.Any?, arg1: kotlin.Any?): kotlin.Boolean declared in kotlin.internal.ir' type=kotlin.Boolean origin=EQEQ
+              ARG arg0: GET_VAR 'action: kotlin.String declared in test.ir.nested.OuterB_Api_WasmlineBridge.invoke' type=kotlin.String origin=null
+              ARG arg1: CONST String type=kotlin.String value="test.ir.nested.OuterB.Api#tag"
+            then: RETURN type=kotlin.ByteArray from='public final fun invoke (action: kotlin.String, payload: kotlin.ByteArray): kotlin.ByteArray declared in test.ir.nested.OuterB_Api_WasmlineBridge'
+              CALL 'internal final fun encodeGeneratedValue <T> (factory: crow.wasmline.serialization.WasmlineSerializationFactory, value: T of crow.wasmline.internal.bridge.encodeGeneratedValue): kotlin.ByteArray declared in crow.wasmline.internal.bridge' type=kotlin.ByteArray origin=null
+                TYPE_ARG T: kotlin.String
+                ARG factory: GET_FIELD 'FIELD name:serializationFactory type:crow.wasmline.serialization.WasmlineSerializationFactory visibility:private [final] declared in test.ir.nested.OuterB_Api_WasmlineBridge' type=crow.wasmline.serialization.WasmlineSerializationFactory origin=null
+                  receiver: GET_VAR '<this>: test.ir.nested.OuterB_Api_WasmlineBridge declared in test.ir.nested.OuterB_Api_WasmlineBridge.invoke' type=test.ir.nested.OuterB_Api_WasmlineBridge origin=null
+                ARG value: CALL 'public abstract fun tag (): kotlin.String declared in test.ir.nested.OuterB.Api' type=kotlin.String origin=null
+                  ARG <this>: CALL 'internal final fun requireGeneratedImplementation <T> (implementation: T of crow.wasmline.internal.bridge.requireGeneratedImplementation?, contractId: kotlin.String): T of crow.wasmline.internal.bridge.requireGeneratedImplementation declared in crow.wasmline.internal.bridge' type=test.ir.nested.OuterB.Api origin=null
+                    TYPE_ARG T: test.ir.nested.OuterB.Api
+                    ARG implementation: GET_FIELD 'FIELD name:implementation type:test.ir.nested.OuterB.Api? visibility:private [final] declared in test.ir.nested.OuterB_Api_WasmlineBridge' type=test.ir.nested.OuterB.Api? origin=null
+                      receiver: GET_VAR '<this>: test.ir.nested.OuterB_Api_WasmlineBridge declared in test.ir.nested.OuterB_Api_WasmlineBridge.invoke' type=test.ir.nested.OuterB_Api_WasmlineBridge origin=null
+                    ARG contractId: CONST String type=kotlin.String value="test.ir.nested.OuterB.Api"
+        RETURN type=kotlin.Nothing from='public final fun invoke (action: kotlin.String, payload: kotlin.ByteArray): kotlin.ByteArray declared in test.ir.nested.OuterB_Api_WasmlineBridge'
+          CALL 'internal final fun unknownGeneratedAction (contractId: kotlin.String, action: kotlin.String): kotlin.Nothing declared in crow.wasmline.internal.bridge' type=kotlin.Nothing origin=null
+            ARG contractId: CONST String type=kotlin.String value="test.ir.nested.OuterB.Api"
+            ARG action: GET_VAR 'action: kotlin.String declared in test.ir.nested.OuterB_Api_WasmlineBridge.invoke' type=kotlin.String origin=null
+    FUN name:tag visibility:public modality:FINAL returnType:kotlin.String
+      VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:test.ir.nested.OuterB_Api_WasmlineBridge
+      overridden:
+        public abstract fun tag (): kotlin.String declared in test.ir.nested.OuterB.Api
+      BLOCK_BODY
+        RETURN type=kotlin.String from='public final fun tag (): kotlin.String declared in test.ir.nested.OuterB_Api_WasmlineBridge'
+          CALL 'internal final fun decodeGeneratedValue <T> (factory: crow.wasmline.serialization.WasmlineSerializationFactory, payload: kotlin.ByteArray): T of crow.wasmline.internal.bridge.decodeGeneratedValue declared in crow.wasmline.internal.bridge' type=kotlin.String origin=null
+            TYPE_ARG T: kotlin.String
+            ARG factory: GET_FIELD 'FIELD name:serializationFactory type:crow.wasmline.serialization.WasmlineSerializationFactory visibility:private [final] declared in test.ir.nested.OuterB_Api_WasmlineBridge' type=crow.wasmline.serialization.WasmlineSerializationFactory origin=null
+              receiver: GET_VAR '<this>: test.ir.nested.OuterB_Api_WasmlineBridge declared in test.ir.nested.OuterB_Api_WasmlineBridge.tag' type=test.ir.nested.OuterB_Api_WasmlineBridge origin=null
+            ARG payload: CALL 'public abstract fun invoke (action: kotlin.String, payload: kotlin.ByteArray): kotlin.ByteArray declared in crow.wasmline.internal.bridge.WasmlineEndpoint' type=kotlin.ByteArray origin=null
+              ARG <this>: GET_FIELD 'FIELD name:endpoint type:crow.wasmline.internal.bridge.WasmlineEndpoint visibility:private [final] declared in test.ir.nested.OuterB_Api_WasmlineBridge' type=crow.wasmline.internal.bridge.WasmlineEndpoint origin=null
+                receiver: GET_VAR '<this>: test.ir.nested.OuterB_Api_WasmlineBridge declared in test.ir.nested.OuterB_Api_WasmlineBridge.tag' type=test.ir.nested.OuterB_Api_WasmlineBridge origin=null
+              ARG action: CONST String type=kotlin.String value="test.ir.nested.OuterB.Api#tag"
+              ARG payload: CALL 'internal final fun emptyPayload (): kotlin.ByteArray declared in crow.wasmline.internal.bridge' type=kotlin.ByteArray origin=null
+  CLASS OBJECT name:NullableUnitTestFactory modality:FINAL visibility:private superTypes:[crow.wasmline.serialization.WasmlineSerializationFactory]
+    thisReceiver: VALUE_PARAMETER INSTANCE_RECEIVER kind:DispatchReceiver name:<this> type:test.ir.nested.NullableUnitTestFactory
+    PROPERTY name:id visibility:public modality:OPEN [val]
+      overridden:
+        public abstract id: kotlin.String declared in crow.wasmline.serialization.WasmlineSerializationFactory
+      FIELD PROPERTY_BACKING_FIELD name:id type:kotlin.String visibility:private [final]
+        EXPRESSION_BODY
+          CONST String type=kotlin.String value="nullable-unit-test"
+      FUN DEFAULT_PROPERTY_ACCESSOR name:<get-id> visibility:public modality:OPEN returnType:kotlin.String
+        VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:test.ir.nested.NullableUnitTestFactory
+        correspondingProperty: PROPERTY name:id visibility:public modality:OPEN [val]
+        overridden:
+          public abstract fun <get-id> (): kotlin.String declared in crow.wasmline.serialization.WasmlineSerializationFactory
+        BLOCK_BODY
+          RETURN type=kotlin.Nothing from='public open fun <get-id> (): kotlin.String declared in test.ir.nested.NullableUnitTestFactory'
+            GET_FIELD 'FIELD PROPERTY_BACKING_FIELD name:id type:kotlin.String visibility:private [final]' type=kotlin.String origin=null
+              receiver: GET_VAR '<this>: test.ir.nested.NullableUnitTestFactory declared in test.ir.nested.NullableUnitTestFactory.<get-id>' type=test.ir.nested.NullableUnitTestFactory origin=null
+    CONSTRUCTOR visibility:private returnType:test.ir.nested.NullableUnitTestFactory [primary]
+      BLOCK_BODY
+        DELEGATING_CONSTRUCTOR_CALL 'public constructor <init> () declared in kotlin.Any'
+        INSTANCE_INITIALIZER_CALL classDescriptor='CLASS OBJECT name:NullableUnitTestFactory modality:FINAL visibility:private superTypes:[crow.wasmline.serialization.WasmlineSerializationFactory]' type=kotlin.Unit
+    FUN FAKE_OVERRIDE name:equals visibility:public modality:OPEN returnType:kotlin.Boolean [fake_override,operator]
+      VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:kotlin.Any
+      VALUE_PARAMETER kind:Regular name:other index:1 type:kotlin.Any?
+      overridden:
+        public open fun equals (other: kotlin.Any?): kotlin.Boolean declared in crow.wasmline.serialization.WasmlineSerializationFactory
+    FUN FAKE_OVERRIDE name:hashCode visibility:public modality:OPEN returnType:kotlin.Int [fake_override]
+      VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:kotlin.Any
+      overridden:
+        public open fun hashCode (): kotlin.Int declared in crow.wasmline.serialization.WasmlineSerializationFactory
+    FUN FAKE_OVERRIDE name:toString visibility:public modality:OPEN returnType:kotlin.String [fake_override]
+      VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:kotlin.Any
+      overridden:
+        public open fun toString (): kotlin.String declared in crow.wasmline.serialization.WasmlineSerializationFactory
+    FUN name:decode visibility:public modality:OPEN returnType:T of test.ir.nested.NullableUnitTestFactory.decode
+      TYPE_PARAMETER name:T index:0 variance: superTypes:[kotlin.Any?] reified:false
+      VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:test.ir.nested.NullableUnitTestFactory
+      VALUE_PARAMETER kind:Regular name:serializer index:1 type:kotlinx.serialization.KSerializer<T of test.ir.nested.NullableUnitTestFactory.decode>
+      VALUE_PARAMETER kind:Regular name:payload index:2 type:kotlin.ByteArray
+      annotations:
+        Suppress(names = ["UNCHECKED_CAST"] type=kotlin.Array<out kotlin.String> varargElementType=kotlin.String)
+      overridden:
+        public abstract fun decode <T> (serializer: kotlinx.serialization.KSerializer<T of crow.wasmline.serialization.WasmlineSerializationFactory.decode>, payload: kotlin.ByteArray): T of crow.wasmline.serialization.WasmlineSerializationFactory.decode declared in crow.wasmline.serialization.WasmlineSerializationFactory
+      BLOCK_BODY
+        RETURN type=kotlin.Nothing from='public open fun decode <T> (serializer: kotlinx.serialization.KSerializer<T of test.ir.nested.NullableUnitTestFactory.decode>, payload: kotlin.ByteArray): T of test.ir.nested.NullableUnitTestFactory.decode declared in test.ir.nested.NullableUnitTestFactory'
+          WHEN type=T of test.ir.nested.NullableUnitTestFactory.decode origin=IF
+            BRANCH
+              if: WHEN type=kotlin.Boolean origin=ANDAND
+                BRANCH
+                  if: CALL 'public open fun <get-isNullable> (): kotlin.Boolean declared in kotlinx.serialization.descriptors.SerialDescriptor' type=kotlin.Boolean origin=GET_PROPERTY
+                    ARG <this>: CALL 'public abstract fun <get-descriptor> (): kotlinx.serialization.descriptors.SerialDescriptor declared in kotlinx.serialization.KSerializer' type=kotlinx.serialization.descriptors.SerialDescriptor origin=GET_PROPERTY
+                      ARG <this>: GET_VAR 'serializer: kotlinx.serialization.KSerializer<T of test.ir.nested.NullableUnitTestFactory.decode> declared in test.ir.nested.NullableUnitTestFactory.decode' type=kotlinx.serialization.KSerializer<T of test.ir.nested.NullableUnitTestFactory.decode> origin=null
+                  then: CALL 'public final fun EQEQ (arg0: kotlin.Any?, arg1: kotlin.Any?): kotlin.Boolean declared in kotlin.internal.ir' type=kotlin.Boolean origin=EQEQ
+                    ARG arg0: CALL 'public abstract fun <get-serialName> (): kotlin.String declared in kotlinx.serialization.descriptors.SerialDescriptor' type=kotlin.String origin=GET_PROPERTY
+                      ARG <this>: CALL 'public abstract fun <get-descriptor> (): kotlinx.serialization.descriptors.SerialDescriptor declared in kotlinx.serialization.KSerializer' type=kotlinx.serialization.descriptors.SerialDescriptor origin=GET_PROPERTY
+                        ARG <this>: GET_VAR 'serializer: kotlinx.serialization.KSerializer<T of test.ir.nested.NullableUnitTestFactory.decode> declared in test.ir.nested.NullableUnitTestFactory.decode' type=kotlinx.serialization.KSerializer<T of test.ir.nested.NullableUnitTestFactory.decode> origin=null
+                    ARG arg1: CONST String type=kotlin.String value="kotlin.Unit?"
+                BRANCH
+                  if: CONST Boolean type=kotlin.Boolean value=true
+                  then: CONST Boolean type=kotlin.Boolean value=false
+              then: BLOCK type=T of test.ir.nested.NullableUnitTestFactory.decode origin=null
+                TYPE_OP type=T of test.ir.nested.NullableUnitTestFactory.decode origin=CAST typeOperand=T of test.ir.nested.NullableUnitTestFactory.decode
+                  WHEN type=kotlin.Unit? origin=IF
+                    BRANCH
+                      if: CALL 'public final fun EQEQ (arg0: kotlin.Any?, arg1: kotlin.Any?): kotlin.Boolean declared in kotlin.internal.ir' type=kotlin.Boolean origin=EQEQ
+                        ARG arg0: CALL 'public open fun toInt (): kotlin.Int declared in kotlin.Byte' type=kotlin.Int origin=null
+                          ARG <this>: CALL 'public final fun single (<this>: kotlin.ByteArray): kotlin.Byte declared in kotlin.collections' type=kotlin.Byte origin=null
+                            ARG <this>: GET_VAR 'payload: kotlin.ByteArray declared in test.ir.nested.NullableUnitTestFactory.decode' type=kotlin.ByteArray origin=null
+                        ARG arg1: CALL 'public open fun toInt (): kotlin.Int declared in kotlin.Byte' type=kotlin.Int origin=null
+                          ARG <this>: CALL 'public open fun toByte (): kotlin.Byte declared in kotlin.Int' type=kotlin.Byte origin=null
+                            ARG <this>: CONST Int type=kotlin.Int value=0
+                      then: CONST Null type=kotlin.Nothing? value=null
+                    BRANCH
+                      if: CONST Boolean type=kotlin.Boolean value=true
+                      then: GET_OBJECT 'CLASS IR_EXTERNAL_DECLARATION_STUB OBJECT name:Unit modality:FINAL visibility:public superTypes:[kotlin.Any]' type=kotlin.Unit
+            BRANCH
+              if: CONST Boolean type=kotlin.Boolean value=true
+              then: BLOCK type=T of test.ir.nested.NullableUnitTestFactory.decode origin=null
+                CALL 'public open fun decode <T> (serializer: kotlinx.serialization.KSerializer<T of crow.wasmline.serialization.WasmlineProtobufSerializationFactory.decode>, payload: kotlin.ByteArray): T of crow.wasmline.serialization.WasmlineProtobufSerializationFactory.decode declared in crow.wasmline.serialization.WasmlineProtobufSerializationFactory' type=T of test.ir.nested.NullableUnitTestFactory.decode origin=null
+                  TYPE_ARG T: T of test.ir.nested.NullableUnitTestFactory.decode
+                  ARG <this>: GET_OBJECT 'CLASS IR_EXTERNAL_DECLARATION_STUB OBJECT name:WasmlineProtobufSerializationFactory modality:FINAL visibility:public superTypes:[crow.wasmline.serialization.WasmlineSerializationFactory]' type=crow.wasmline.serialization.WasmlineProtobufSerializationFactory
+                  ARG serializer: GET_VAR 'serializer: kotlinx.serialization.KSerializer<T of test.ir.nested.NullableUnitTestFactory.decode> declared in test.ir.nested.NullableUnitTestFactory.decode' type=kotlinx.serialization.KSerializer<T of test.ir.nested.NullableUnitTestFactory.decode> origin=null
+                  ARG payload: GET_VAR 'payload: kotlin.ByteArray declared in test.ir.nested.NullableUnitTestFactory.decode' type=kotlin.ByteArray origin=null
+    FUN name:encode visibility:public modality:OPEN returnType:kotlin.ByteArray
+      TYPE_PARAMETER name:T index:0 variance: superTypes:[kotlin.Any?] reified:false
+      VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:test.ir.nested.NullableUnitTestFactory
+      VALUE_PARAMETER kind:Regular name:serializer index:1 type:kotlinx.serialization.KSerializer<T of test.ir.nested.NullableUnitTestFactory.encode>
+      VALUE_PARAMETER kind:Regular name:value index:2 type:T of test.ir.nested.NullableUnitTestFactory.encode
+      overridden:
+        public abstract fun encode <T> (serializer: kotlinx.serialization.KSerializer<T of crow.wasmline.serialization.WasmlineSerializationFactory.encode>, value: T of crow.wasmline.serialization.WasmlineSerializationFactory.encode): kotlin.ByteArray declared in crow.wasmline.serialization.WasmlineSerializationFactory
+      BLOCK_BODY
+        RETURN type=kotlin.Nothing from='public open fun encode <T> (serializer: kotlinx.serialization.KSerializer<T of test.ir.nested.NullableUnitTestFactory.encode>, value: T of test.ir.nested.NullableUnitTestFactory.encode): kotlin.ByteArray declared in test.ir.nested.NullableUnitTestFactory'
+          WHEN type=kotlin.ByteArray origin=IF
+            BRANCH
+              if: WHEN type=kotlin.Boolean origin=ANDAND
+                BRANCH
+                  if: CALL 'public open fun <get-isNullable> (): kotlin.Boolean declared in kotlinx.serialization.descriptors.SerialDescriptor' type=kotlin.Boolean origin=GET_PROPERTY
+                    ARG <this>: CALL 'public abstract fun <get-descriptor> (): kotlinx.serialization.descriptors.SerialDescriptor declared in kotlinx.serialization.KSerializer' type=kotlinx.serialization.descriptors.SerialDescriptor origin=GET_PROPERTY
+                      ARG <this>: GET_VAR 'serializer: kotlinx.serialization.KSerializer<T of test.ir.nested.NullableUnitTestFactory.encode> declared in test.ir.nested.NullableUnitTestFactory.encode' type=kotlinx.serialization.KSerializer<T of test.ir.nested.NullableUnitTestFactory.encode> origin=null
+                  then: CALL 'public final fun EQEQ (arg0: kotlin.Any?, arg1: kotlin.Any?): kotlin.Boolean declared in kotlin.internal.ir' type=kotlin.Boolean origin=EQEQ
+                    ARG arg0: CALL 'public abstract fun <get-serialName> (): kotlin.String declared in kotlinx.serialization.descriptors.SerialDescriptor' type=kotlin.String origin=GET_PROPERTY
+                      ARG <this>: CALL 'public abstract fun <get-descriptor> (): kotlinx.serialization.descriptors.SerialDescriptor declared in kotlinx.serialization.KSerializer' type=kotlinx.serialization.descriptors.SerialDescriptor origin=GET_PROPERTY
+                        ARG <this>: GET_VAR 'serializer: kotlinx.serialization.KSerializer<T of test.ir.nested.NullableUnitTestFactory.encode> declared in test.ir.nested.NullableUnitTestFactory.encode' type=kotlinx.serialization.KSerializer<T of test.ir.nested.NullableUnitTestFactory.encode> origin=null
+                    ARG arg1: CONST String type=kotlin.String value="kotlin.Unit?"
+                BRANCH
+                  if: CONST Boolean type=kotlin.Boolean value=true
+                  then: CONST Boolean type=kotlin.Boolean value=false
+              then: BLOCK type=kotlin.ByteArray origin=null
+                CALL 'public final fun byteArrayOf (vararg elements: kotlin.Byte): kotlin.ByteArray declared in kotlin' type=kotlin.ByteArray origin=null
+                  ARG elements: VARARG type=kotlin.ByteArray varargElementType=kotlin.Byte
+                    WHEN type=kotlin.Byte origin=IF
+                      BRANCH
+                        if: CALL 'public final fun EQEQ (arg0: kotlin.Any?, arg1: kotlin.Any?): kotlin.Boolean declared in kotlin.internal.ir' type=kotlin.Boolean origin=EQEQ
+                          ARG arg0: GET_VAR 'value: T of test.ir.nested.NullableUnitTestFactory.encode declared in test.ir.nested.NullableUnitTestFactory.encode' type=T of test.ir.nested.NullableUnitTestFactory.encode origin=null
+                          ARG arg1: CONST Null type=kotlin.Nothing? value=null
+                        then: CONST Byte type=kotlin.Byte value=0
+                      BRANCH
+                        if: CONST Boolean type=kotlin.Boolean value=true
+                        then: CONST Byte type=kotlin.Byte value=1
+            BRANCH
+              if: CONST Boolean type=kotlin.Boolean value=true
+              then: BLOCK type=kotlin.ByteArray origin=null
+                CALL 'public open fun encode <T> (serializer: kotlinx.serialization.KSerializer<T of crow.wasmline.serialization.WasmlineProtobufSerializationFactory.encode>, value: T of crow.wasmline.serialization.WasmlineProtobufSerializationFactory.encode): kotlin.ByteArray declared in crow.wasmline.serialization.WasmlineProtobufSerializationFactory' type=kotlin.ByteArray origin=null
+                  TYPE_ARG T: T of test.ir.nested.NullableUnitTestFactory.encode
+                  ARG <this>: GET_OBJECT 'CLASS IR_EXTERNAL_DECLARATION_STUB OBJECT name:WasmlineProtobufSerializationFactory modality:FINAL visibility:public superTypes:[crow.wasmline.serialization.WasmlineSerializationFactory]' type=crow.wasmline.serialization.WasmlineProtobufSerializationFactory
+                  ARG serializer: GET_VAR 'serializer: kotlinx.serialization.KSerializer<T of test.ir.nested.NullableUnitTestFactory.encode> declared in test.ir.nested.NullableUnitTestFactory.encode' type=kotlinx.serialization.KSerializer<T of test.ir.nested.NullableUnitTestFactory.encode> origin=null
+                  ARG value: GET_VAR 'value: T of test.ir.nested.NullableUnitTestFactory.encode declared in test.ir.nested.NullableUnitTestFactory.encode' type=T of test.ir.nested.NullableUnitTestFactory.encode origin=null
+  FUN name:box visibility:public modality:FINAL returnType:kotlin.String
+    BLOCK_BODY
+      VAR name:actions type:kotlin.collections.MutableMap<kotlin.String, kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray>> [val]
+        CALL 'public final fun mutableMapOf <K, V> (): kotlin.collections.MutableMap<K of kotlin.collections.mutableMapOf, V of kotlin.collections.mutableMapOf> declared in kotlin.collections' type=kotlin.collections.MutableMap<kotlin.String, kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray>> origin=null
+          TYPE_ARG K: kotlin.String
+          TYPE_ARG V: kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray>
+      VAR name:endpoint type:test.ir.nested.box.<no name provided> [val]
+        BLOCK type=test.ir.nested.box.<no name provided> origin=OBJECT_LITERAL
+          CLASS CLASS name:<no name provided> modality:FINAL visibility:local superTypes:[crow.wasmline.internal.bridge.WasmlineEndpoint]
+            thisReceiver: VALUE_PARAMETER INSTANCE_RECEIVER kind:DispatchReceiver name:<this> type:test.ir.nested.box.<no name provided>
+            CONSTRUCTOR visibility:public returnType:test.ir.nested.box.<no name provided> [primary]
+              BLOCK_BODY
+                DELEGATING_CONSTRUCTOR_CALL 'public constructor <init> () declared in kotlin.Any'
+                INSTANCE_INITIALIZER_CALL classDescriptor='CLASS CLASS name:<no name provided> modality:FINAL visibility:local superTypes:[crow.wasmline.internal.bridge.WasmlineEndpoint]' type=kotlin.Unit
+            FUN FAKE_OVERRIDE name:equals visibility:public modality:OPEN returnType:kotlin.Boolean [fake_override,operator]
+              VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:kotlin.Any
+              VALUE_PARAMETER kind:Regular name:other index:1 type:kotlin.Any?
+              overridden:
+                public open fun equals (other: kotlin.Any?): kotlin.Boolean declared in crow.wasmline.internal.bridge.WasmlineEndpoint
+            FUN FAKE_OVERRIDE name:hashCode visibility:public modality:OPEN returnType:kotlin.Int [fake_override]
+              VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:kotlin.Any
+              overridden:
+                public open fun hashCode (): kotlin.Int declared in crow.wasmline.internal.bridge.WasmlineEndpoint
+            FUN FAKE_OVERRIDE name:invokeResult visibility:public modality:OPEN returnType:crow.wasmline.invocation.WasmlineCallResult<kotlin.ByteArray> [fake_override]
+              VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:crow.wasmline.internal.bridge.WasmlineEndpoint
+              VALUE_PARAMETER kind:Regular name:action index:1 type:kotlin.String
+              VALUE_PARAMETER kind:Regular name:payload index:2 type:kotlin.ByteArray
+              overridden:
+                public open fun invokeResult (action: kotlin.String, payload: kotlin.ByteArray): crow.wasmline.invocation.WasmlineCallResult<kotlin.ByteArray> declared in crow.wasmline.internal.bridge.WasmlineEndpoint
+            FUN FAKE_OVERRIDE name:toString visibility:public modality:OPEN returnType:kotlin.String [fake_override]
+              VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:kotlin.Any
+              overridden:
+                public open fun toString (): kotlin.String declared in crow.wasmline.internal.bridge.WasmlineEndpoint
+            FUN name:invoke visibility:public modality:OPEN returnType:kotlin.ByteArray
+              VALUE_PARAMETER kind:DispatchReceiver name:<this> index:0 type:test.ir.nested.box.<no name provided>
+              VALUE_PARAMETER kind:Regular name:action index:1 type:kotlin.String
+              VALUE_PARAMETER kind:Regular name:payload index:2 type:kotlin.ByteArray
+              overridden:
+                public abstract fun invoke (action: kotlin.String, payload: kotlin.ByteArray): kotlin.ByteArray declared in crow.wasmline.internal.bridge.WasmlineEndpoint
+              BLOCK_BODY
+                RETURN type=kotlin.Nothing from='public open fun invoke (action: kotlin.String, payload: kotlin.ByteArray): kotlin.ByteArray declared in test.ir.nested.box.<no name provided>'
+                  CALL 'public abstract fun invoke (p1: P1 of kotlin.Function1): R of kotlin.Function1 declared in kotlin.Function1' type=kotlin.ByteArray origin=INVOKE
+                    ARG <this>: CALL 'public final fun requireNotNull <T> (value: T of kotlin.requireNotNull?, lazyMessage: kotlin.Function0<kotlin.Any>): T of kotlin.requireNotNull declared in kotlin' type=kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray> origin=null
+                      TYPE_ARG T: kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray>
+                      ARG value: CALL 'public abstract fun get (key: K of kotlin.collections.MutableMap): V of kotlin.collections.MutableMap? declared in kotlin.collections.MutableMap' type=kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray>? origin=GET_ARRAY_ELEMENT
+                        ARG <this>: GET_VAR 'val actions: kotlin.collections.MutableMap<kotlin.String, kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray>> declared in test.ir.nested.box' type=kotlin.collections.MutableMap<kotlin.String, kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray>> origin=null
+                        ARG key: GET_VAR 'action: kotlin.String declared in test.ir.nested.box.<no name provided>.invoke' type=kotlin.String origin=null
+                      ARG lazyMessage: FUN_EXPR type=kotlin.Function0<kotlin.Any> origin=LAMBDA
+                        FUN LOCAL_FUNCTION_FOR_LAMBDA name:<anonymous> visibility:local modality:FINAL returnType:kotlin.Any
+                          BLOCK_BODY
+                            RETURN type=kotlin.Nothing from='local final fun <anonymous> (): kotlin.Any declared in test.ir.nested.box.<no name provided>.invoke'
+                              STRING_CONCATENATION type=kotlin.String
+                                CONST String type=kotlin.String value="Unbound action: "
+                                GET_VAR 'action: kotlin.String declared in test.ir.nested.box.<no name provided>.invoke' type=kotlin.String origin=null
+                    ARG p1: GET_VAR 'payload: kotlin.ByteArray declared in test.ir.nested.box.<no name provided>.invoke' type=kotlin.ByteArray origin=null
+          CONSTRUCTOR_CALL 'public constructor <init> () declared in test.ir.nested.box.<no name provided>' type=test.ir.nested.box.<no name provided> origin=OBJECT_LITERAL
+      VAR name:bridgeClassA type:@[FlexibleNullability] java.lang.Class<*>? [val]
+        CALL 'public open fun forName (p0: @[FlexibleNullability] kotlin.String?): @[FlexibleNullability] java.lang.Class<*>? declared in java.lang.Class' type=@[FlexibleNullability] java.lang.Class<*>? origin=null
+          ARG p0: CONST String type=kotlin.String value="test.ir.nested.OuterA_Api_WasmlineBridge"
+      VAR name:ctorA type:@[FlexibleNullability] java.lang.reflect.Constructor<out @[FlexibleNullability] kotlin.Any?>? [val]
+        CALL 'public open fun getConstructor (vararg p0: @[FlexibleNullability] java.lang.Class<*>?): @[FlexibleNullability] java.lang.reflect.Constructor<@[FlexibleNullability] T of java.lang.Class?>? declared in java.lang.Class' type=@[FlexibleNullability] java.lang.reflect.Constructor<out @[FlexibleNullability] kotlin.Any?>? origin=null
+          ARG <this>: TYPE_OP type=java.lang.Class<*> origin=IMPLICIT_NOTNULL typeOperand=java.lang.Class<*>
+            GET_VAR 'val bridgeClassA: @[FlexibleNullability] java.lang.Class<*>? declared in test.ir.nested.box' type=@[FlexibleNullability] java.lang.Class<*>? origin=null
+          ARG p0: VARARG type=@[FlexibleNullability] @[FlexibleArrayElementVariance] kotlin.Array<out @[FlexibleNullability] java.lang.Class<*>?>? varargElementType=@[FlexibleNullability] java.lang.Class<*>?
+            CALL 'public final fun <get-java> <T> (<this>: kotlin.reflect.KClass<T of kotlin.jvm.<get-java>>): java.lang.Class<T of kotlin.jvm.<get-java>> declared in kotlin.jvm' type=java.lang.Class<crow.wasmline.internal.bridge.WasmlineEndpoint> origin=GET_PROPERTY
+              TYPE_ARG T: crow.wasmline.internal.bridge.WasmlineEndpoint
+              ARG <this>: CLASS_REFERENCE 'CLASS IR_EXTERNAL_DECLARATION_STUB INTERFACE name:WasmlineEndpoint modality:ABSTRACT visibility:internal superTypes:[kotlin.Any]' type=kotlin.reflect.KClass<crow.wasmline.internal.bridge.WasmlineEndpoint>
+            CALL 'public final fun <get-java> <T> (<this>: kotlin.reflect.KClass<T of kotlin.jvm.<get-java>>): java.lang.Class<T of kotlin.jvm.<get-java>> declared in kotlin.jvm' type=java.lang.Class<test.ir.nested.OuterA.Api> origin=GET_PROPERTY
+              TYPE_ARG T: test.ir.nested.OuterA.Api
+              ARG <this>: CLASS_REFERENCE 'CLASS INTERFACE name:Api modality:ABSTRACT visibility:public superTypes:[crow.wasmline.WasmlineService]' type=kotlin.reflect.KClass<test.ir.nested.OuterA.Api>
+            CALL 'public final fun <get-java> <T> (<this>: kotlin.reflect.KClass<T of kotlin.jvm.<get-java>>): java.lang.Class<T of kotlin.jvm.<get-java>> declared in kotlin.jvm' type=java.lang.Class<crow.wasmline.serialization.WasmlineSerializationFactory> origin=GET_PROPERTY
+              TYPE_ARG T: crow.wasmline.serialization.WasmlineSerializationFactory
+              ARG <this>: CLASS_REFERENCE 'CLASS IR_EXTERNAL_DECLARATION_STUB INTERFACE name:WasmlineSerializationFactory modality:ABSTRACT visibility:public superTypes:[kotlin.Any]' type=kotlin.reflect.KClass<crow.wasmline.serialization.WasmlineSerializationFactory>
+      VAR name:binderA type:crow.wasmline.internal.bridge.WasmlineGeneratedBridge [val]
+        TYPE_OP type=crow.wasmline.internal.bridge.WasmlineGeneratedBridge origin=CAST typeOperand=crow.wasmline.internal.bridge.WasmlineGeneratedBridge
+          CALL 'public open fun newInstance (vararg p0: @[FlexibleNullability] kotlin.Any?): @[FlexibleNullability] T of java.lang.reflect.Constructor? declared in java.lang.reflect.Constructor' type=@[FlexibleNullability] kotlin.Any? origin=null
+            ARG <this>: TYPE_OP type=java.lang.reflect.Constructor<out @[FlexibleNullability] kotlin.Any?> origin=IMPLICIT_NOTNULL typeOperand=java.lang.reflect.Constructor<out @[FlexibleNullability] kotlin.Any?>
+              GET_VAR 'val ctorA: @[FlexibleNullability] java.lang.reflect.Constructor<out @[FlexibleNullability] kotlin.Any?>? declared in test.ir.nested.box' type=@[FlexibleNullability] java.lang.reflect.Constructor<out @[FlexibleNullability] kotlin.Any?>? origin=null
+            ARG p0: VARARG type=@[FlexibleNullability] @[FlexibleArrayElementVariance] kotlin.Array<out @[FlexibleNullability] kotlin.Any?>? varargElementType=@[FlexibleNullability] kotlin.Any?
+              GET_VAR 'val endpoint: test.ir.nested.box.<no name provided> declared in test.ir.nested.box' type=test.ir.nested.box.<no name provided> origin=null
+              CONSTRUCTOR_CALL 'public constructor <init> () declared in test.ir.nested.ImplA' type=test.ir.nested.ImplA origin=null
+              GET_OBJECT 'CLASS OBJECT name:NullableUnitTestFactory modality:FINAL visibility:private superTypes:[crow.wasmline.serialization.WasmlineSerializationFactory]' type=test.ir.nested.NullableUnitTestFactory
+      CALL 'public abstract fun bind (registerAction: kotlin.Function2<kotlin.String, kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray>, kotlin.Unit>): kotlin.Unit declared in crow.wasmline.internal.bridge.WasmlineGeneratedBridge' type=kotlin.Unit origin=null
+        ARG <this>: GET_VAR 'val binderA: crow.wasmline.internal.bridge.WasmlineGeneratedBridge declared in test.ir.nested.box' type=crow.wasmline.internal.bridge.WasmlineGeneratedBridge origin=null
+        ARG registerAction: FUN_EXPR type=kotlin.Function2<kotlin.String, kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray>, kotlin.Unit> origin=LAMBDA
+          FUN LOCAL_FUNCTION_FOR_LAMBDA name:<anonymous> visibility:local modality:FINAL returnType:kotlin.Unit
+            VALUE_PARAMETER kind:Regular name:action index:0 type:kotlin.String
+            VALUE_PARAMETER kind:Regular name:handler index:1 type:kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray>
+            BLOCK_BODY
+              CALL 'public final fun set <K, V> (<this>: kotlin.collections.MutableMap<K of kotlin.collections.set, V of kotlin.collections.set>, key: K of kotlin.collections.set, value: V of kotlin.collections.set): kotlin.Unit declared in kotlin.collections' type=kotlin.Unit origin=EQ
+                TYPE_ARG K: kotlin.String
+                TYPE_ARG V: kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray>
+                ARG <this>: GET_VAR 'val actions: kotlin.collections.MutableMap<kotlin.String, kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray>> declared in test.ir.nested.box' type=kotlin.collections.MutableMap<kotlin.String, kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray>> origin=null
+                ARG key: GET_VAR 'action: kotlin.String declared in test.ir.nested.box.<anonymous>' type=kotlin.String origin=null
+                ARG value: GET_VAR 'handler: kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray> declared in test.ir.nested.box.<anonymous>' type=kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray> origin=null
+      VAR name:proxyA type:test.ir.nested.OuterA.Api [val]
+        TYPE_OP type=test.ir.nested.OuterA.Api origin=CAST typeOperand=test.ir.nested.OuterA.Api
+          CALL 'public open fun newInstance (vararg p0: @[FlexibleNullability] kotlin.Any?): @[FlexibleNullability] T of java.lang.reflect.Constructor? declared in java.lang.reflect.Constructor' type=@[FlexibleNullability] kotlin.Any? origin=null
+            ARG <this>: TYPE_OP type=java.lang.reflect.Constructor<out @[FlexibleNullability] kotlin.Any?> origin=IMPLICIT_NOTNULL typeOperand=java.lang.reflect.Constructor<out @[FlexibleNullability] kotlin.Any?>
+              GET_VAR 'val ctorA: @[FlexibleNullability] java.lang.reflect.Constructor<out @[FlexibleNullability] kotlin.Any?>? declared in test.ir.nested.box' type=@[FlexibleNullability] java.lang.reflect.Constructor<out @[FlexibleNullability] kotlin.Any?>? origin=null
+            ARG p0: VARARG type=@[FlexibleNullability] @[FlexibleArrayElementVariance] kotlin.Array<out @[FlexibleNullability] kotlin.Any?>? varargElementType=@[FlexibleNullability] kotlin.Any?
+              GET_VAR 'val endpoint: test.ir.nested.box.<no name provided> declared in test.ir.nested.box' type=test.ir.nested.box.<no name provided> origin=null
+              CONST Null type=kotlin.Nothing? value=null
+              GET_OBJECT 'CLASS OBJECT name:NullableUnitTestFactory modality:FINAL visibility:private superTypes:[crow.wasmline.serialization.WasmlineSerializationFactory]' type=test.ir.nested.NullableUnitTestFactory
+      VAR name:bridgeClassB type:@[FlexibleNullability] java.lang.Class<*>? [val]
+        CALL 'public open fun forName (p0: @[FlexibleNullability] kotlin.String?): @[FlexibleNullability] java.lang.Class<*>? declared in java.lang.Class' type=@[FlexibleNullability] java.lang.Class<*>? origin=null
+          ARG p0: CONST String type=kotlin.String value="test.ir.nested.OuterB_Api_WasmlineBridge"
+      VAR name:ctorB type:@[FlexibleNullability] java.lang.reflect.Constructor<out @[FlexibleNullability] kotlin.Any?>? [val]
+        CALL 'public open fun getConstructor (vararg p0: @[FlexibleNullability] java.lang.Class<*>?): @[FlexibleNullability] java.lang.reflect.Constructor<@[FlexibleNullability] T of java.lang.Class?>? declared in java.lang.Class' type=@[FlexibleNullability] java.lang.reflect.Constructor<out @[FlexibleNullability] kotlin.Any?>? origin=null
+          ARG <this>: TYPE_OP type=java.lang.Class<*> origin=IMPLICIT_NOTNULL typeOperand=java.lang.Class<*>
+            GET_VAR 'val bridgeClassB: @[FlexibleNullability] java.lang.Class<*>? declared in test.ir.nested.box' type=@[FlexibleNullability] java.lang.Class<*>? origin=null
+          ARG p0: VARARG type=@[FlexibleNullability] @[FlexibleArrayElementVariance] kotlin.Array<out @[FlexibleNullability] java.lang.Class<*>?>? varargElementType=@[FlexibleNullability] java.lang.Class<*>?
+            CALL 'public final fun <get-java> <T> (<this>: kotlin.reflect.KClass<T of kotlin.jvm.<get-java>>): java.lang.Class<T of kotlin.jvm.<get-java>> declared in kotlin.jvm' type=java.lang.Class<crow.wasmline.internal.bridge.WasmlineEndpoint> origin=GET_PROPERTY
+              TYPE_ARG T: crow.wasmline.internal.bridge.WasmlineEndpoint
+              ARG <this>: CLASS_REFERENCE 'CLASS IR_EXTERNAL_DECLARATION_STUB INTERFACE name:WasmlineEndpoint modality:ABSTRACT visibility:internal superTypes:[kotlin.Any]' type=kotlin.reflect.KClass<crow.wasmline.internal.bridge.WasmlineEndpoint>
+            CALL 'public final fun <get-java> <T> (<this>: kotlin.reflect.KClass<T of kotlin.jvm.<get-java>>): java.lang.Class<T of kotlin.jvm.<get-java>> declared in kotlin.jvm' type=java.lang.Class<test.ir.nested.OuterB.Api> origin=GET_PROPERTY
+              TYPE_ARG T: test.ir.nested.OuterB.Api
+              ARG <this>: CLASS_REFERENCE 'CLASS INTERFACE name:Api modality:ABSTRACT visibility:public superTypes:[crow.wasmline.WasmlineService]' type=kotlin.reflect.KClass<test.ir.nested.OuterB.Api>
+            CALL 'public final fun <get-java> <T> (<this>: kotlin.reflect.KClass<T of kotlin.jvm.<get-java>>): java.lang.Class<T of kotlin.jvm.<get-java>> declared in kotlin.jvm' type=java.lang.Class<crow.wasmline.serialization.WasmlineSerializationFactory> origin=GET_PROPERTY
+              TYPE_ARG T: crow.wasmline.serialization.WasmlineSerializationFactory
+              ARG <this>: CLASS_REFERENCE 'CLASS IR_EXTERNAL_DECLARATION_STUB INTERFACE name:WasmlineSerializationFactory modality:ABSTRACT visibility:public superTypes:[kotlin.Any]' type=kotlin.reflect.KClass<crow.wasmline.serialization.WasmlineSerializationFactory>
+      VAR name:binderB type:crow.wasmline.internal.bridge.WasmlineGeneratedBridge [val]
+        TYPE_OP type=crow.wasmline.internal.bridge.WasmlineGeneratedBridge origin=CAST typeOperand=crow.wasmline.internal.bridge.WasmlineGeneratedBridge
+          CALL 'public open fun newInstance (vararg p0: @[FlexibleNullability] kotlin.Any?): @[FlexibleNullability] T of java.lang.reflect.Constructor? declared in java.lang.reflect.Constructor' type=@[FlexibleNullability] kotlin.Any? origin=null
+            ARG <this>: TYPE_OP type=java.lang.reflect.Constructor<out @[FlexibleNullability] kotlin.Any?> origin=IMPLICIT_NOTNULL typeOperand=java.lang.reflect.Constructor<out @[FlexibleNullability] kotlin.Any?>
+              GET_VAR 'val ctorB: @[FlexibleNullability] java.lang.reflect.Constructor<out @[FlexibleNullability] kotlin.Any?>? declared in test.ir.nested.box' type=@[FlexibleNullability] java.lang.reflect.Constructor<out @[FlexibleNullability] kotlin.Any?>? origin=null
+            ARG p0: VARARG type=@[FlexibleNullability] @[FlexibleArrayElementVariance] kotlin.Array<out @[FlexibleNullability] kotlin.Any?>? varargElementType=@[FlexibleNullability] kotlin.Any?
+              GET_VAR 'val endpoint: test.ir.nested.box.<no name provided> declared in test.ir.nested.box' type=test.ir.nested.box.<no name provided> origin=null
+              CONSTRUCTOR_CALL 'public constructor <init> () declared in test.ir.nested.ImplB' type=test.ir.nested.ImplB origin=null
+              GET_OBJECT 'CLASS IR_EXTERNAL_DECLARATION_STUB OBJECT name:WasmlineProtobufSerializationFactory modality:FINAL visibility:public superTypes:[crow.wasmline.serialization.WasmlineSerializationFactory]' type=crow.wasmline.serialization.WasmlineProtobufSerializationFactory
+      CALL 'public abstract fun bind (registerAction: kotlin.Function2<kotlin.String, kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray>, kotlin.Unit>): kotlin.Unit declared in crow.wasmline.internal.bridge.WasmlineGeneratedBridge' type=kotlin.Unit origin=null
+        ARG <this>: GET_VAR 'val binderB: crow.wasmline.internal.bridge.WasmlineGeneratedBridge declared in test.ir.nested.box' type=crow.wasmline.internal.bridge.WasmlineGeneratedBridge origin=null
+        ARG registerAction: FUN_EXPR type=kotlin.Function2<kotlin.String, kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray>, kotlin.Unit> origin=LAMBDA
+          FUN LOCAL_FUNCTION_FOR_LAMBDA name:<anonymous> visibility:local modality:FINAL returnType:kotlin.Unit
+            VALUE_PARAMETER kind:Regular name:action index:0 type:kotlin.String
+            VALUE_PARAMETER kind:Regular name:handler index:1 type:kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray>
+            BLOCK_BODY
+              CALL 'public final fun set <K, V> (<this>: kotlin.collections.MutableMap<K of kotlin.collections.set, V of kotlin.collections.set>, key: K of kotlin.collections.set, value: V of kotlin.collections.set): kotlin.Unit declared in kotlin.collections' type=kotlin.Unit origin=EQ
+                TYPE_ARG K: kotlin.String
+                TYPE_ARG V: kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray>
+                ARG <this>: GET_VAR 'val actions: kotlin.collections.MutableMap<kotlin.String, kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray>> declared in test.ir.nested.box' type=kotlin.collections.MutableMap<kotlin.String, kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray>> origin=null
+                ARG key: GET_VAR 'action: kotlin.String declared in test.ir.nested.box.<anonymous>' type=kotlin.String origin=null
+                ARG value: GET_VAR 'handler: kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray> declared in test.ir.nested.box.<anonymous>' type=kotlin.Function1<kotlin.ByteArray, kotlin.ByteArray> origin=null
+      VAR name:proxyB type:test.ir.nested.OuterB.Api [val]
+        TYPE_OP type=test.ir.nested.OuterB.Api origin=CAST typeOperand=test.ir.nested.OuterB.Api
+          CALL 'public open fun newInstance (vararg p0: @[FlexibleNullability] kotlin.Any?): @[FlexibleNullability] T of java.lang.reflect.Constructor? declared in java.lang.reflect.Constructor' type=@[FlexibleNullability] kotlin.Any? origin=null
+            ARG <this>: TYPE_OP type=java.lang.reflect.Constructor<out @[FlexibleNullability] kotlin.Any?> origin=IMPLICIT_NOTNULL typeOperand=java.lang.reflect.Constructor<out @[FlexibleNullability] kotlin.Any?>
+              GET_VAR 'val ctorB: @[FlexibleNullability] java.lang.reflect.Constructor<out @[FlexibleNullability] kotlin.Any?>? declared in test.ir.nested.box' type=@[FlexibleNullability] java.lang.reflect.Constructor<out @[FlexibleNullability] kotlin.Any?>? origin=null
+            ARG p0: VARARG type=@[FlexibleNullability] @[FlexibleArrayElementVariance] kotlin.Array<out @[FlexibleNullability] kotlin.Any?>? varargElementType=@[FlexibleNullability] kotlin.Any?
+              GET_VAR 'val endpoint: test.ir.nested.box.<no name provided> declared in test.ir.nested.box' type=test.ir.nested.box.<no name provided> origin=null
+              CONST Null type=kotlin.Nothing? value=null
+              GET_OBJECT 'CLASS IR_EXTERNAL_DECLARATION_STUB OBJECT name:WasmlineProtobufSerializationFactory modality:FINAL visibility:public superTypes:[crow.wasmline.serialization.WasmlineSerializationFactory]' type=crow.wasmline.serialization.WasmlineProtobufSerializationFactory
+      WHEN type=kotlin.Unit origin=IF
+        BRANCH
+          if: CALL 'public final fun not (): kotlin.Boolean declared in kotlin.Boolean' type=kotlin.Boolean origin=EXCLEQ
+            ARG <this>: CALL 'public final fun EQEQ (arg0: kotlin.Any?, arg1: kotlin.Any?): kotlin.Boolean declared in kotlin.internal.ir' type=kotlin.Boolean origin=EXCLEQ
+              ARG arg0: CALL 'public abstract fun tag (): kotlin.String declared in test.ir.nested.OuterA.Api' type=kotlin.String origin=null
+                ARG <this>: GET_VAR 'val proxyA: test.ir.nested.OuterA.Api declared in test.ir.nested.box' type=test.ir.nested.OuterA.Api origin=null
+              ARG arg1: CONST String type=kotlin.String value="A"
+          then: RETURN type=kotlin.Nothing from='public final fun box (): kotlin.String declared in test.ir.nested'
+            STRING_CONCATENATION type=kotlin.String
+              CONST String type=kotlin.String value="OuterA.Api returned "
+              CALL 'public abstract fun tag (): kotlin.String declared in test.ir.nested.OuterA.Api' type=kotlin.String origin=null
+                ARG <this>: GET_VAR 'val proxyA: test.ir.nested.OuterA.Api declared in test.ir.nested.box' type=test.ir.nested.OuterA.Api origin=null
+      WHEN type=kotlin.Unit origin=IF
+        BRANCH
+          if: CALL 'public final fun not (): kotlin.Boolean declared in kotlin.Boolean' type=kotlin.Boolean origin=EXCLEQ
+            ARG <this>: CALL 'public final fun EQEQ (arg0: kotlin.Any?, arg1: kotlin.Any?): kotlin.Boolean declared in kotlin.internal.ir' type=kotlin.Boolean origin=EXCLEQ
+              ARG arg0: CALL 'public abstract fun tag (): kotlin.String declared in test.ir.nested.OuterB.Api' type=kotlin.String origin=null
+                ARG <this>: GET_VAR 'val proxyB: test.ir.nested.OuterB.Api declared in test.ir.nested.box' type=test.ir.nested.OuterB.Api origin=null
+              ARG arg1: CONST String type=kotlin.String value="B"
+          then: RETURN type=kotlin.Nothing from='public final fun box (): kotlin.String declared in test.ir.nested'
+            STRING_CONCATENATION type=kotlin.String
+              CONST String type=kotlin.String value="OuterB.Api returned "
+              CALL 'public abstract fun tag (): kotlin.String declared in test.ir.nested.OuterB.Api' type=kotlin.String origin=null
+                ARG <this>: GET_VAR 'val proxyB: test.ir.nested.OuterB.Api declared in test.ir.nested.box' type=test.ir.nested.OuterB.Api origin=null
+      WHEN type=kotlin.Unit origin=IF
+        BRANCH
+          if: CALL 'public final fun not (): kotlin.Boolean declared in kotlin.Boolean' type=kotlin.Boolean origin=EXCLEQ
+            ARG <this>: CALL 'public final fun EQEQ (arg0: kotlin.Any?, arg1: kotlin.Any?): kotlin.Boolean declared in kotlin.internal.ir' type=kotlin.Boolean origin=EXCLEQ
+              ARG arg0: CALL 'public abstract fun maybeUnit (returnUnit: kotlin.Boolean): kotlin.Unit? declared in test.ir.nested.OuterA.Api' type=kotlin.Unit? origin=null
+                ARG <this>: GET_VAR 'val proxyA: test.ir.nested.OuterA.Api declared in test.ir.nested.box' type=test.ir.nested.OuterA.Api origin=null
+                ARG returnUnit: CONST Boolean type=kotlin.Boolean value=false
+              ARG arg1: CONST Null type=kotlin.Nothing? value=null
+          then: RETURN type=kotlin.Nothing from='public final fun box (): kotlin.String declared in test.ir.nested'
+            CONST String type=kotlin.String value="Expected null from maybeUnit(false)"
+      WHEN type=kotlin.Unit origin=IF
+        BRANCH
+          if: CALL 'public final fun not (): kotlin.Boolean declared in kotlin.Boolean' type=kotlin.Boolean origin=EXCLEQ
+            ARG <this>: CALL 'public final fun EQEQ (arg0: kotlin.Any?, arg1: kotlin.Any?): kotlin.Boolean declared in kotlin.internal.ir' type=kotlin.Boolean origin=EXCLEQ
+              ARG arg0: CALL 'public abstract fun maybeUnit (returnUnit: kotlin.Boolean): kotlin.Unit? declared in test.ir.nested.OuterA.Api' type=kotlin.Unit? origin=null
+                ARG <this>: GET_VAR 'val proxyA: test.ir.nested.OuterA.Api declared in test.ir.nested.box' type=test.ir.nested.OuterA.Api origin=null
+                ARG returnUnit: CONST Boolean type=kotlin.Boolean value=true
+              ARG arg1: GET_OBJECT 'CLASS IR_EXTERNAL_DECLARATION_STUB OBJECT name:Unit modality:FINAL visibility:public superTypes:[kotlin.Any]' type=kotlin.Unit
+          then: RETURN type=kotlin.Nothing from='public final fun box (): kotlin.String declared in test.ir.nested'
+            CONST String type=kotlin.String value="Expected Unit from maybeUnit(true)"
+      RETURN type=kotlin.Nothing from='public final fun box (): kotlin.String declared in test.ir.nested'
+        CONST String type=kotlin.String value="OK"

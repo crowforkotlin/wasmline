@@ -73,10 +73,9 @@ private class NativeCoreWasmModule(
             return coreFailure(WasmlineErrorCode.INVALID_PAYLOAD, error.message ?: "Core Wasm imports are invalid.")
         }
         NativeRawImportRegistry.register(sessionKey, holder)
-        val carrier = memScoped {
-            val outLen = alloc<ULongVar>()
+        val carrier = readNativeBuffer { outLen ->
             imports.usePinned { pinned ->
-                val pointer = wasmline_core_create_session(
+                wasmline_core_create_session(
                     moduleKey,
                     sessionKey,
                     if (imports.isEmpty()) null else pinned.addressOf(0),
@@ -86,11 +85,8 @@ private class NativeCoreWasmModule(
                     null,
                     null,
                     options.memoryExportName,
-                    outLen.ptr,
-                ) ?: return@usePinned null
-                val result = pointer.readBytes(outLen.value.toInt())
-                wasmline_free_memory(pointer)
-                result
+                    outLen,
+                )
             }
         }
         if (carrier == null) {
@@ -158,7 +154,7 @@ private class NativeCoreWasmSession(
         arguments: List<RawValue>,
         resultTypes: List<RawValueType>,
     ): WasmlineCallResult<List<RawValue>> {
-        if (closed) return coreFailure(WasmlineErrorCode.SESSION_CLOSED, "Native Core Wasm session is closed.")
+        if (lock.withLock { closed }) return coreFailure(WasmlineErrorCode.SESSION_CLOSED, "Native Core Wasm session is closed.")
         val encoded = when (val result = WasmlineTypedInvocationCodec.encodeRawArguments(arguments)) {
             is WasmlineCallResult.Failure -> return result
             is WasmlineCallResult.Success -> result.value
@@ -189,9 +185,9 @@ private class NativeCoreWasmSession(
         }
         if (!shouldRelease) return
         try {
-            NativeRawImportRegistry.unregister(sessionKey)
             wasmline_core_release_session(sessionKey)
         } finally {
+            NativeRawImportRegistry.unregister(sessionKey)
             onClosed()
         }
     }
@@ -203,7 +199,7 @@ private class NativeCoreWasmSession(
  * Date: 2026-08-25
  * Author: crowforkotlin
  */
-private class NativeRawImportDispatcher(
+internal class NativeRawImportDispatcher(
     imports: Collection<RawImport>,
     private val dispatcher: CoreWasmImportDispatcher,
     private val memory: NativeCoreWasmMemory?,
@@ -241,13 +237,14 @@ private class NativeRawImportDispatcher(
  * Date: 2026-08-25
  * Author: crowforkotlin
  */
-private object NativeRawImportRegistry {
+internal object NativeRawImportRegistry {
     private val lock = WasmlineRuntimeLock()
     private val values = mutableMapOf<String, NativeRawImportDispatcher>()
 
     fun register(key: String, value: NativeRawImportDispatcher) = lock.withLock { values[key] = value }
     fun unregister(key: String) = lock.withLock { values.remove(key) }
     fun find(key: String): NativeRawImportDispatcher? = lock.withLock { values[key] }
+    fun clear() = lock.withLock { values.clear() }
 }
 
 /**
@@ -256,7 +253,7 @@ private object NativeRawImportRegistry {
  * Date: 2026-08-25
  * Author: crowforkotlin
  */
-private class NativeCoreWasmMemory(private val sessionKey: String) : CoreWasmBackendMemory {
+internal class NativeCoreWasmMemory(private val sessionKey: String) : CoreWasmBackendMemory {
     override val byteSize: Long get() = size(false)
     override val pageCount: Long get() = size(true)
 
@@ -332,6 +329,7 @@ private fun nativeRawImportCallback(
     argumentsLen: ULong,
     outLen: CPointer<ULongVar>?,
 ): CPointer<ByteVar>? {
+    outLen?.pointed?.value = 0uL
     return try {
         val moduleSize = checkedLength(moduleLen) ?: return null
         val nameSize = checkedLength(nameLen) ?: return null
@@ -348,11 +346,13 @@ private fun nativeRawImportCallback(
         val nameText = name?.readBytes(nameSize)?.decodeToString() ?: ""
         val argumentBytes = if (argumentSize == 0) byteArrayOf() else arguments!!.reinterpret<ByteVar>().readBytes(argumentSize)
         val result = NativeRawImportRegistry.find(key)?.dispatch(moduleText, nameText, argumentBytes) ?: return null
-        outLen?.pointed?.value = result.size.toULong()
+        if (result.isEmpty()) return null
         val pointer = wasmline_allocate_memory(result.size.toULong()) ?: return null
         result.forEachIndexed { index, value -> pointer[index] = value }
+        outLen?.pointed?.value = result.size.toULong()
         pointer
     } catch (_: Throwable) {
+        outLen?.pointed?.value = 0uL
         null
     }
 }
@@ -366,13 +366,14 @@ private fun checkedLength(value: ULong): Int? = if (value > Int.MAX_VALUE.toULon
 private inline fun readNativeBuffer(invoke: (CPointer<ULongVar>) -> CPointer<ByteVar>?): ByteArray? = memScoped {
     val outLen = alloc<ULongVar>()
     val pointer = invoke(outLen.ptr) ?: return@memScoped null
-    if (outLen.value > Int.MAX_VALUE.toULong()) {
+    try {
+        if (outLen.value > Int.MAX_VALUE.toULong()) {
+            return@memScoped null
+        }
+        pointer.readBytes(outLen.value.toInt())
+    } finally {
         wasmline_free_memory(pointer)
-        return@memScoped null
     }
-    val result = pointer.readBytes(outLen.value.toInt())
-    wasmline_free_memory(pointer)
-    result
 }
 
 /** Reads the optional failure carrier from an allocation-free successful native memory operation. */
@@ -392,13 +393,14 @@ private inline fun readNativeMemoryFailure(invoke: (CPointer<BooleanVar>, CPoint
                 WasmlineFailure(WasmlineErrorCode.TRANSPORT_FAILURE, "Native memory operation returned no failure response."),
             )
         }
-        if (outLen.value > Int.MAX_VALUE.toULong()) {
+        try {
+            if (outLen.value > Int.MAX_VALUE.toULong()) {
+                throw CoreWasmBackendFailure(
+                    WasmlineFailure(WasmlineErrorCode.TRANSPORT_FAILURE, "Native memory failure response exceeds Kotlin limits."),
+                )
+            }
+            pointer.readBytes(outLen.value.toInt())
+        } finally {
             wasmline_free_memory(pointer)
-            throw CoreWasmBackendFailure(
-                WasmlineFailure(WasmlineErrorCode.TRANSPORT_FAILURE, "Native memory failure response exceeds Kotlin limits."),
-            )
         }
-        val result = pointer.readBytes(outLen.value.toInt())
-        wasmline_free_memory(pointer)
-        result
     }

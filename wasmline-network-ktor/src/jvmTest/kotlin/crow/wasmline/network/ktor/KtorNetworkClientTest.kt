@@ -3,13 +3,17 @@ package crow.wasmline.network.ktor
 import com.sun.net.httpserver.HttpServer
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.pluginOrNull
 import kotlinx.coroutines.runBlocking
 import java.net.InetSocketAddress
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class KtorNetworkClientTest {
@@ -86,6 +90,43 @@ class KtorNetworkClientTest {
                     error("Error body must not reach sink")
                 }.statusCode,
             )
+        } finally {
+            client.close()
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun defaultClientInstallsHttpTimeout() {
+        val client = defaultKtorHttpClient()
+        try {
+            assertNotNull(client.pluginOrNull(HttpTimeout))
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun fetchEnforcesMaximumByteLimit() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val payload = ByteArray(128) { it.toByte() }
+        server.createContext("/data") { exchange ->
+            exchange.sendResponseHeaders(200, payload.size.toLong())
+            exchange.responseBody.use { it.write(payload) }
+            exchange.close()
+        }
+        server.start()
+        val client = HttpClient(CIO)
+        try {
+            val url = "http://127.0.0.1:${server.address.port}/data"
+            val ok = KtorNetworkClient(client, maxFetchBytes = 128).fetch(url)
+            assertEquals(200, ok.statusCode)
+            assertContentEquals(payload, ok.bytes)
+
+            val failure = assertFailsWith<IllegalStateException> {
+                KtorNetworkClient(client, maxFetchBytes = 64).fetch(url)
+            }
+            assertTrue(failure.message.orEmpty().contains("maximum fetch size"))
         } finally {
             client.close()
             server.stop(0)

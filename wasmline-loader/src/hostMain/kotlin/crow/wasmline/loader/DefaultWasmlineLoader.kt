@@ -8,10 +8,13 @@ import crow.wasmline.WasmlineLoadState
 import crow.wasmline.WasmlineLog
 import crow.wasmline.internal.runtime.WasmlineRuntimeBridge
 import crow.wasmline.invocation.WasmlineErrorCode
+import crow.wasmline.loader.internal.WasmlineFileCache
 import crow.wasmline.loader.internal.WasmlineLocalPackageResolution
 import crow.wasmline.loader.internal.WasmlineRemotePackageResolution
 import crow.wasmline.loader.internal.WasmlineTransientArtifacts
 import crow.wasmline.loader.internal.structuredLoadFailure
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /**
  * Internal loader implementation that resolves sources through the resolver chain.
@@ -49,7 +52,10 @@ internal object DefaultWasmlineLoader {
                 try {
                     loadLocalArtifact(descriptor, request)
                 } finally {
-                    runCatching { WasmlineTransientArtifacts.deleteIfTransient(descriptor.path) }
+                    withContext(NonCancellable) {
+                        runCatching { WasmlineTransientArtifacts.deleteIfTransient(descriptor.path) }
+                        WasmlineFileCache.unpin(descriptor.path)
+                    }
                 }
             }
 

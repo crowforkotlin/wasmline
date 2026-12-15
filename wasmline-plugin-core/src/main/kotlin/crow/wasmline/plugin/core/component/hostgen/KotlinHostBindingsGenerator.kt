@@ -32,15 +32,6 @@ object KotlinHostBindingsGenerator {
             witPackage.interfaces[interfaceName]
                 ?: throw WitParseException("World '${world.name}' references unknown interface '$interfaceName'.")
         }
-        val resources = selected.flatMap { interfaceDefinition ->
-            interfaceDefinition.types.filterIsInstance<WitTypeDefinition.Resource>().map { "${interfaceDefinition.name}.${it.name}" }
-        }
-        if (resources.isNotEmpty() && !request.allowResources) {
-            throw UnsupportedWitFeatureException(
-                "Host WIT generation for world '${world.name}' requires Component resource support: ${resources.joinToString()}. " +
-                    "Enable resource generation only with a resource-capable Wasmline runtime.",
-            )
-        }
         val emitter = KotlinEmitter(witPackage, world, selected, request.kotlinPackage, request.allowResources)
         val packageDirectory = request.kotlinPackage.split('.').fold(request.outputDirectory) { directory, segment ->
             File(directory, segment)
@@ -74,9 +65,54 @@ private class KotlinEmitter(
             interfaceDefinition.types.forEach { collectType(interfaceDefinition, it.name) }
             interfaceDefinition.uses.forEach { use ->
                 val provider = useInterface(use.interfaceName)
-                use.names.forEach { collectType(provider, it) }
+                use.items.forEach { item ->
+                    collectType(provider, item.sourceName)
+                    if (item.localName != item.sourceName) {
+                        val existing = types[item.localName]
+                        if (existing != null && typeOwners[item.localName] != interfaceDefinition.name) {
+                            throw WitParseException(
+                                "Host WIT generator cannot flatten duplicate type '${item.localName}' in world '${world.name}'.",
+                            )
+                        }
+                        types[item.localName] = WitTypeDefinition.Alias(item.localName, WitType.Named(item.sourceName))
+                        typeOwners[item.localName] = interfaceDefinition.name
+                    }
+                }
             }
             interfaceDefinition.functions.forEach { collectFunctionTypes(interfaceDefinition, it) }
+        }
+
+        val resources = types.values.filterIsInstance<WitTypeDefinition.Resource>().map { resource ->
+            "${typeOwners.getValue(resource.name)}.${resource.name}"
+        }
+        if (resources.isNotEmpty() && !allowResources) {
+            throw UnsupportedWitFeatureException(
+                "Host WIT generation for world '${world.name}' requires Component resource support: ${resources.joinToString()}. " +
+                    "Enable resource generation only with a resource-capable Wasmline runtime.",
+            )
+        }
+
+        val dualResourceInterfaces = world.imports.intersect(world.exports.toSet()).filter { name ->
+            requireInterface(name).types.any { it is WitTypeDefinition.Resource }
+        }
+        if (dualResourceInterfaces.isNotEmpty()) {
+            throw UnsupportedWitFeatureException(
+                "Host WIT generator does not support interfaces that are both imported and exported with resources: " +
+                    dualResourceInterfaces.joinToString() + ".",
+            )
+        }
+
+        val staticResourceMethods = types.values
+            .filterIsInstance<WitTypeDefinition.Resource>()
+            .flatMap { resource ->
+                resource.methods
+                    .filter { it.kind == WitFunction.Kind.STATIC_METHOD }
+                    .map { "${resource.name}.${it.name}" }
+            }
+        if (staticResourceMethods.isNotEmpty()) {
+            throw UnsupportedWitFeatureException(
+                "Host WIT generator does not support static resource methods yet: ${staticResourceMethods.joinToString()}.",
+            )
         }
     }
 
@@ -96,14 +132,16 @@ private class KotlinEmitter(
         }
         try {
             val local = owner.types.filter { it.name == name }
-            val imports = owner.uses.filter { name in it.names }
+            val imports = owner.uses.flatMap { use ->
+                use.items.filter { it.localName == name }.map { use to it }
+            }
             if (local.size + imports.size > 1) {
                 throw WitParseException("Ambiguous type '$name' in interface '${owner.name}'.")
             }
             local.singleOrNull()?.let { return owner to it }
-            val imported = imports.singleOrNull()
+            val (importedUse, importedItem) = imports.singleOrNull()
                 ?: throw WitParseException("Type '$name' was not declared or imported by interface '${owner.name}'.")
-            return resolveType(useInterface(imported.interfaceName), name, visiting)
+            return resolveType(useInterface(importedUse.interfaceName), importedItem.sourceName, visiting)
         } finally {
             visiting.remove(reference)
         }
@@ -242,14 +280,20 @@ private class KotlinEmitter(
             }
 
             is WitTypeDefinition.Flags -> {
+                if (definition.flags.size > 64) {
+                    throw UnsupportedWitFeatureException(
+                        "Host WIT generator supports at most 64 flags in '${definition.name}', found ${definition.flags.size}.",
+                    )
+                }
                 val typeName = definition.name.upperCamel()
+                val emptyConstantName = flagsEmptyConstantName(definition)
                 out.appendLine("    @JvmInline")
                 out.appendLine("    value class $typeName(val bits: ULong) {")
                 out.appendLine("        operator fun contains(flag: $typeName): Boolean = bits and flag.bits == flag.bits")
                 out.appendLine("        operator fun plus(flag: $typeName): $typeName = $typeName(bits or flag.bits)")
                 out.appendLine()
                 out.appendLine("        companion object {")
-                out.appendLine("            val NONE = $typeName(0UL)")
+                out.appendLine("            val $emptyConstantName = $typeName(0UL)")
                 definition.flags.forEachIndexed { index, flag ->
                     out.appendLine("            val ${flag.upperSnake().identifier()} = $typeName(1UL shl $index)")
                 }
@@ -294,6 +338,9 @@ private class KotlinEmitter(
             "    ) : ${if (imported) "WasmlineHostComponentResource" else "WasmlineGuestComponentResource"}(instance, reference) {",
         )
         definition.methods.forEach { function ->
+            if (imported && function.name.lowerCamel() == "close" && function.parameters.isEmpty()) {
+                return@forEach
+            }
             val parameters = parameterDeclaration(function)
             val args = buildList {
                 add("toComponentValue()")
@@ -460,7 +507,12 @@ private class KotlinEmitter(
                     )}): ${plainReturnType(method.result)}",
                 )
             }
-            out.appendLine("            fun close() = Unit")
+            val declaresZeroArgClose = resource.methods.any { method ->
+                method.name.lowerCamel() == "close" && method.parameters.isEmpty()
+            }
+            if (!declaresZeroArgClose) {
+                out.appendLine("            fun close() = Unit")
+            }
             out.appendLine("        }")
         }
         interfaceDefinition.functions.forEach { function ->
@@ -516,6 +568,11 @@ private class KotlinEmitter(
             out.appendLine("                        ${method.name.quoted()} to { resource, arguments ->")
             out.appendLine("                            hostCall(${method.parameters.size}, arguments) {")
             val arguments = method.parameters.mapIndexed { index, field ->
+                if (typeContainsResource(field.type)) {
+                    throw UnsupportedWitFeatureException(
+                        "Imported Host resource method '${resource.name}.${method.name}' cannot accept resource-typed parameter '${field.name}'.",
+                    )
+                }
                 decodeExpression(field.type, "arguments[$index]")
             }.joinToString()
             val resourceType = "$worldObject.${importImplementationName(owner)}.${resource.name.upperCamel()}"
@@ -726,7 +783,7 @@ private class KotlinEmitter(
                     "        val names = (value as? WasmlineComponentValue.FlagsValue)?.names ?: error(\"Expected ${definition.name} flags, found ${'$'}value.\")",
                 )
                 out.appendLine("        require(names.distinct().size == names.size) { \"${definition.name} contains duplicate flags.\" }")
-                out.appendLine("        var result = $kotlinName.NONE")
+                out.appendLine("        var result = $kotlinName.${flagsEmptyConstantName(definition)}")
                 out.appendLine("        names.forEach { name ->")
                 out.appendLine("            result += when (name) {")
                 definition.flags.forEach { flag ->
@@ -822,7 +879,25 @@ private class KotlinEmitter(
         "${kotlinType(type.value, nested = true)}?"
     }
 
-    private fun wrapsOption(type: WitType.Option, nested: Boolean): Boolean = nested || type.value is WitType.Option
+    private fun wrapsOption(type: WitType.Option, nested: Boolean): Boolean = nested || resolvesToOption(type.value)
+
+    private fun resolvesToOption(type: WitType, visiting: MutableSet<String> = mutableSetOf()): Boolean = when (type) {
+        is WitType.Option -> true
+
+        is WitType.Named -> if (!visiting.add(type.name)) {
+            false
+        } else {
+            val definition = types[type.name]
+            (definition is WitTypeDefinition.Alias && resolvesToOption(definition.type, visiting)).also {
+                visiting.remove(type.name)
+            }
+        }
+
+        else -> false
+    }
+
+    private fun flagsEmptyConstantName(definition: WitTypeDefinition.Flags): String =
+        if (definition.flags.any { it.upperSnake() == "NONE" }) "EMPTY" else "NONE"
 
     private fun returnType(type: WitType?): String = type?.let(::kotlinType) ?: "Unit"
 
@@ -1104,8 +1179,11 @@ private class KotlinEmitter(
 
     private fun importImplementationName(owner: WitInterface): String {
         val name = owner.name.upperCamel()
-        // Preserve import-only names; exported binding properties already occupy this name in shared worlds.
-        return if (owner.name in world.exports) "${name}Host" else name
+        val typeNames = types.keys.map { it.upperCamel() }.toSet()
+        // Preserve import-only names; exported binding properties and generated types already occupy this name.
+        if (owner.name !in world.exports && name !in typeNames) return name
+        val hostName = "${name}Host"
+        return if (hostName !in typeNames) hostName else "${name}ImportHost"
     }
 
     private fun requireInterface(name: String): WitInterface = requireNotNull(witPackage.interfaces[name])

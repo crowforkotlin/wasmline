@@ -251,6 +251,50 @@ class WasmlineFileCacheTest {
         }
     }
 
+    @Test
+    fun `pinned cached artifact is not evicted until unpinned`() {
+        val directory = Files.createTempDirectory("wasmline-cache-pin").toFile()
+        try {
+            val cache = WasmlineFileCache(
+                cacheDirectory = directory.absolutePath,
+                maxCacheBytes = 12,
+                minimumEvictionAgeMs = 0,
+            )
+            cache.put("pinned", ByteArray(8) { 1 })
+            val pinnedPath = File(directory, "pinned").absolutePath
+            WasmlineFileCache.pin(pinnedPath)
+            try {
+                // Writing another 8-byte entry cannot evict the pinned entry, so it is skipped.
+                cache.put("other", ByteArray(8) { 2 })
+                assertNotNull(cache.get("pinned"))
+                assertNull(cache.get("other"))
+            } finally {
+                WasmlineFileCache.unpin(pinnedPath)
+            }
+            // Once unpinned, eviction proceeds normally.
+            cache.put("other", ByteArray(8) { 2 })
+            assertNull(cache.get("pinned"))
+            assertNotNull(cache.get("other"))
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `bounded get returns null when cached entry exceeds maxBytes`() {
+        val directory = Files.createTempDirectory("wasmline-cache-bounded").toFile()
+        try {
+            val cache = WasmlineFileCache(directory.absolutePath, maxCacheBytes = 1024)
+            val data = ByteArray(64) { it.toByte() }
+            cache.put("manifest", data)
+
+            assertContentEquals(data, cache.get("manifest", maxBytes = 64))
+            assertNull(cache.get("manifest", maxBytes = 63))
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     private suspend fun resolve(cache: WasmlineFileCache, bytes: ByteArray, client: WasmlineNetworkClient): ArtifactFileResolution =
         cache.resolveArtifact(
             "artifact_${bytes.sha256()}",

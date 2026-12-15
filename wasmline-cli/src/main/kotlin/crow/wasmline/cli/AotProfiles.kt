@@ -1,6 +1,7 @@
 package crow.wasmline.cli
 
 import com.github.ajalt.clikt.core.CliktCommand
+import com.github.ajalt.clikt.core.ProgramResult
 import com.github.ajalt.clikt.parameters.arguments.argument
 import crow.wasmline.plugin.core.aot.AotCompatibilityCatalog
 
@@ -31,15 +32,21 @@ internal class AotProfilesDescribe : CliktCommand(name = "describe") {
     private val profileId by argument(name = "profile-id")
 
     override fun run() {
-        val profile = AotCompatibilityCatalog.requireProfile(profileId)
-        echo("id: ${profile.id}")
-        echo("artifact backend: ${profile.artifactBackend}")
-        echo("Wasmtime version: ${profile.wasmtimeVersion}")
-        echo("Wasmtime distribution version: ${profile.wasmtimeDistributionVersion}")
-        echo("Wasmtime source revision: ${profile.wasmtimeSourceRevision}")
-        echo("serialized artifact format: ${profile.serializedArtifactFormatIdentity}")
-        echo("compile profile schema: ${profile.compileProfileSchemaVersion}")
-        echo("introduced in Wasmline: ${profile.introducedInWasmlineVersion}")
-        echo("build hosts: ${AotCompatibilityCatalog.buildHosts(profile.id).joinToString()}")
+        try {
+            val profile = AotCompatibilityCatalog.requireProfile(profileId)
+            echo("id: ${profile.id}")
+            echo("artifact backend: ${profile.artifactBackend}")
+            echo("Wasmtime version: ${profile.wasmtimeVersion}")
+            echo("Wasmtime distribution version: ${profile.wasmtimeDistributionVersion}")
+            echo("Wasmtime source revision: ${profile.wasmtimeSourceRevision}")
+            echo("serialized artifact format: ${profile.serializedArtifactFormatIdentity}")
+            echo("compile profile schema: ${profile.compileProfileSchemaVersion}")
+            echo("introduced in Wasmline: ${profile.introducedInWasmlineVersion}")
+            echo("build hosts: ${AotCompatibilityCatalog.buildHosts(profile.id).joinToString()}")
+        } catch (error: Exception) {
+            if (error is ProgramResult) throw error
+            echo("Error: ${error.message}", err = true)
+            throw ProgramResult(1)
+        }
     }
 }

@@ -30,9 +30,18 @@ static jbyteArray newByteArray(JNIEnv *env, const void *data, size_t size) {
   if (!env || size > static_cast<size_t>(std::numeric_limits<jsize>::max()))
     return nullptr;
   jbyteArray array = env->NewByteArray(static_cast<jsize>(size));
-  if (array && size > 0) {
+  if (!array || env->ExceptionCheck()) {
+    if (array)
+      env->DeleteLocalRef(array);
+    return nullptr;
+  }
+  if (size > 0) {
     env->SetByteArrayRegion(array, 0, static_cast<jsize>(size),
                             reinterpret_cast<const jbyte *>(data));
+    if (env->ExceptionCheck()) {
+      env->DeleteLocalRef(array);
+      return nullptr;
+    }
   }
   return array;
 }
@@ -67,8 +76,12 @@ static jbyteArray loadPrecompiledModuleWithFormatCommon(JNIEnv *env,
   if (!env || !keyStr || !pathStr)
     return transportFailure(env, "JNI Core Wasm load received a null input.");
   const JniUtf8String keyUtf8(env, keyStr);
+  if (env->ExceptionCheck())
+    return nullptr;
   const char *key = keyUtf8.cString();
   const JniUtf8String pathUtf8(env, pathStr);
+  if (env->ExceptionCheck())
+    return nullptr;
   const char *path = pathUtf8.cString();
   if (!key || !path) {
     return transportFailure(env, "JNI Core Wasm load could not read its input.");
@@ -91,8 +104,12 @@ static jbyteArray loadPrecompiledComponentWithFormatCommon(JNIEnv *env,
   if (!env || !keyStr || !pathStr)
     return transportFailure(env, "JNI Component load received a null input.");
   const JniUtf8String keyUtf8(env, keyStr);
+  if (env->ExceptionCheck())
+    return nullptr;
   const char *key = keyUtf8.cString();
   const JniUtf8String pathUtf8(env, pathStr);
+  if (env->ExceptionCheck())
+    return nullptr;
   const char *path = pathUtf8.cString();
   if (!key || !path) {
     return transportFailure(env, "JNI Component load could not read its input.");
@@ -229,6 +246,8 @@ Java_crow_wasmline_JniWasmlineBindings_nativeReleaseModule(JNIEnv *env,
   if (!env || !keyStr)
     return;
   const JniUtf8String keyUtf8(env, keyStr);
+  if (env->ExceptionCheck())
+    return;
   const char *key = keyUtf8.cString();
   if (!key)
     return;
@@ -239,13 +258,19 @@ JNIEXPORT jbyteArray JNICALL
 Java_crow_wasmline_JniWasmlineBindings_nativeInvokeInbound(
     JNIEnv *env, jclass thiz, jstring keyStr, jstring actionStr,
     jbyteArray inputBytes) {
+  if (!env)
+    return nullptr;
   if (!keyStr || !actionStr || !inputBytes) {
     return transportFailure(env,
                             "JNI inbound invocation received a null input.");
   }
 
   const JniUtf8String keyUtf8(env, keyStr);
+  if (env->ExceptionCheck())
+    return nullptr;
   const JniUtf8String actionUtf8(env, actionStr);
+  if (env->ExceptionCheck())
+    return nullptr;
   const char *key = keyUtf8.cString();
   const char *action = actionUtf8.cString();
   const size_t actionLen = actionUtf8.size();
@@ -255,11 +280,18 @@ Java_crow_wasmline_JniWasmlineBindings_nativeInvokeInbound(
   }
 
   jsize dataLen = env->GetArrayLength(inputBytes);
+  if (dataLen < 0) {
+    return transportFailure(
+        env, "JNI inbound invocation could not read its byte input.");
+  }
   jbyte *dataPtr =
       dataLen == 0 ? nullptr : env->GetByteArrayElements(inputBytes, nullptr);
-  if (dataLen < 0 || (dataLen > 0 && !dataPtr)) {
+  if (env->ExceptionCheck()) {
     if (dataPtr)
       env->ReleaseByteArrayElements(inputBytes, dataPtr, JNI_ABORT);
+    return nullptr;
+  }
+  if (dataLen > 0 && !dataPtr) {
     return transportFailure(
         env, "JNI inbound invocation could not read its byte input.");
   }
@@ -277,13 +309,19 @@ static jbyteArray invokeTypedCommon(JNIEnv *env, jstring keyStr,
                                     jstring exportStr, jbyteArray inputBytes,
                                     wasmline::TypedInvocationKind kind,
                                     bool componentInstance = false) {
+  if (!env)
+    return nullptr;
   wasmline::InvocationResult result = wasmline::InvocationResult::failure(
       wasmline::WasmlineErrorCode::TRANSPORT_FAILURE,
       "Typed invocation could not be executed.");
 
   const JniUtf8String keyUtf8(env, keyStr);
+  if (env->ExceptionCheck())
+    return nullptr;
   const char *key = keyUtf8.cString();
   const JniUtf8String exportUtf8(env, exportStr);
+  if (env->ExceptionCheck())
+    return nullptr;
   const char *exportName = exportUtf8.data();
   jsize inputLen = 0;
   jbyte *input = nullptr;
@@ -292,8 +330,14 @@ static jbyteArray invokeTypedCommon(JNIEnv *env, jstring keyStr,
       keyStr && exportStr && inputBytes && key && exportName;
   if (hasValidObjects) {
     inputLen = env->GetArrayLength(inputBytes);
-    input =
-        inputLen > 0 ? env->GetByteArrayElements(inputBytes, nullptr) : nullptr;
+    if (inputLen > 0) {
+      input = env->GetByteArrayElements(inputBytes, nullptr);
+      if (env->ExceptionCheck()) {
+        if (input)
+          env->ReleaseByteArrayElements(inputBytes, input, JNI_ABORT);
+        return nullptr;
+      }
+    }
     if (inputLen < 0 || (inputLen > 0 && !input)) {
       result = wasmline::InvocationResult::failure(
           wasmline::WasmlineErrorCode::TRANSPORT_FAILURE,
@@ -369,6 +413,8 @@ Java_crow_wasmline_JniWasmlineBindings_nativeCoreModuleExports(JNIEnv *env,
   if (!env || !keyStr)
     return nullptr;
   const JniUtf8String keyUtf8(env, keyStr);
+  if (env->ExceptionCheck())
+    return nullptr;
   const char *key = keyUtf8.cString();
   if (!key)
     return nullptr;
@@ -385,21 +431,35 @@ JNIEXPORT jbyteArray JNICALL
 Java_crow_wasmline_JniWasmlineBindings_nativeCoreCreateSession(
     JNIEnv *env, jclass thiz, jstring artifactKeyStr, jstring sessionKeyStr,
     jbyteArray importsBytes, jobject dispatcher, jstring memoryExportNameStr) {
-  if (!env || !artifactKeyStr || !sessionKeyStr || !importsBytes ||
-      !dispatcher) {
+  if (!env)
+    return nullptr;
+  if (!artifactKeyStr || !sessionKeyStr || !importsBytes || !dispatcher) {
     return transportFailure(env, "JNI Core session received a null input.");
   }
   const JniUtf8String artifactKeyUtf8(env, artifactKeyStr);
+  if (env->ExceptionCheck())
+    return nullptr;
   const char *artifactKey = artifactKeyUtf8.cString();
   const JniUtf8String sessionKeyUtf8(env, sessionKeyStr);
+  if (env->ExceptionCheck())
+    return nullptr;
   const char *sessionKey = sessionKeyUtf8.cString();
   const JniUtf8String memoryExportUtf8(env, memoryExportNameStr);
+  if (env->ExceptionCheck())
+    return nullptr;
   const char *memoryExportName = memoryExportUtf8.cString();
   jsize importsLength = env->GetArrayLength(importsBytes);
-  jbyte *imports = importsLength > 0
-                       ? env->GetByteArrayElements(importsBytes, nullptr)
-                       : nullptr;
-  if (!artifactKey || !sessionKey || (importsLength > 0 && !imports) ||
+  jbyte *imports = nullptr;
+  if (importsLength > 0) {
+    imports = env->GetByteArrayElements(importsBytes, nullptr);
+    if (env->ExceptionCheck()) {
+      if (imports)
+        env->ReleaseByteArrayElements(importsBytes, imports, JNI_ABORT);
+      return nullptr;
+    }
+  }
+  if (!artifactKey || !sessionKey || importsLength < 0 ||
+      (importsLength > 0 && !imports) ||
       (memoryExportNameStr && !memoryExportName)) {
     if (imports)
       env->ReleaseByteArrayElements(importsBytes, imports, JNI_ABORT);
@@ -447,12 +507,23 @@ Java_crow_wasmline_JniWasmlineBindings_nativeCoreInvoke(JNIEnv *env,
   if (!env || !sessionKeyStr || !exportStr || !inputBytes)
     return nullptr;
   const JniUtf8String sessionKeyUtf8(env, sessionKeyStr);
+  if (env->ExceptionCheck())
+    return nullptr;
   const char *sessionKey = sessionKeyUtf8.cString();
   const JniUtf8String exportUtf8(env, exportStr);
+  if (env->ExceptionCheck())
+    return nullptr;
   const char *exportName = exportUtf8.data();
   const jsize length = env->GetArrayLength(inputBytes);
+  if (length < 0)
+    return nullptr;
   jbyte *input =
       length > 0 ? env->GetByteArrayElements(inputBytes, nullptr) : nullptr;
+  if (env->ExceptionCheck()) {
+    if (input)
+      env->ReleaseByteArrayElements(inputBytes, input, JNI_ABORT);
+    return nullptr;
+  }
   if (!sessionKey || !exportName || (length > 0 && !input)) {
     if (input)
       env->ReleaseByteArrayElements(inputBytes, input, JNI_ABORT);
@@ -477,6 +548,8 @@ Java_crow_wasmline_JniWasmlineBindings_nativeCoreReleaseSession(
   if (!env || !sessionKeyStr)
     return;
   const JniUtf8String sessionKeyUtf8(env, sessionKeyStr);
+  if (env->ExceptionCheck())
+    return;
   const char *sessionKey = sessionKeyUtf8.cString();
   if (!sessionKey)
     return;
@@ -494,6 +567,8 @@ static jbyteArray coreMemoryScalarCarrier(JNIEnv *env, jstring sessionKeyStr,
         "JNI raw memory scalar operation received an invalid input.");
   }
   const JniUtf8String sessionKeyUtf8(env, sessionKeyStr);
+  if (env->ExceptionCheck())
+    return nullptr;
   const char *sessionKey = sessionKeyUtf8.cString();
   if (!sessionKey) {
     return rawFailure(env, wasmline::WasmlineErrorCode::TRANSPORT_FAILURE,
@@ -532,6 +607,8 @@ static jbyteArray coreMemoryTransfer(JNIEnv *env, jstring sessionKeyStr,
   }
 
   const JniUtf8String sessionKeyUtf8(env, sessionKeyStr);
+  if (env->ExceptionCheck())
+    return nullptr;
   const char *sessionKey = sessionKeyUtf8.cString();
   if (!sessionKey) {
     return rawFailure(env, wasmline::WasmlineErrorCode::TRANSPORT_FAILURE,
@@ -539,6 +616,11 @@ static jbyteArray coreMemoryTransfer(JNIEnv *env, jstring sessionKeyStr,
   }
   jbyte *data =
       length > 0 ? env->GetByteArrayElements(buffer, nullptr) : nullptr;
+  if (env->ExceptionCheck()) {
+    if (data)
+      env->ReleaseByteArrayElements(buffer, data, JNI_ABORT);
+    return nullptr;
+  }
   if (length > 0 && !data) {
     return rawFailure(env, wasmline::WasmlineErrorCode::TRANSPORT_FAILURE,
                       "JNI raw memory buffer could not be accessed.");
@@ -625,8 +707,12 @@ Java_crow_wasmline_JniWasmlineBindings_nativeInstantiateComponent(
   if (!env || !artifactKeyStr || !instanceKeyStr || !jDispatcher)
     return JNI_FALSE;
   const JniUtf8String artifactKeyUtf8(env, artifactKeyStr);
+  if (env->ExceptionCheck())
+    return JNI_FALSE;
   const char *artifactKey = artifactKeyUtf8.cString();
   const JniUtf8String instanceKeyUtf8(env, instanceKeyStr);
+  if (env->ExceptionCheck())
+    return JNI_FALSE;
   const char *instanceKey = instanceKeyUtf8.cString();
   if (!artifactKey || !instanceKey)
     return JNI_FALSE;
@@ -644,6 +730,8 @@ Java_crow_wasmline_JniWasmlineBindings_nativeReleaseComponentInstance(
   if (!env || !instanceKeyStr)
     return;
   const JniUtf8String instanceKeyUtf8(env, instanceKeyStr);
+  if (env->ExceptionCheck())
+    return;
   const char *instanceKey = instanceKeyUtf8.cString();
   if (!instanceKey)
     return;
@@ -661,14 +749,26 @@ Java_crow_wasmline_JniWasmlineBindings_nativeDropComponentResource(
                                 wasmline::WasmlineErrorCode::INVALID_PAYLOAD,
                                 message)));
   };
-  if (!env || !instanceKeyStr || !resourceBytes)
+  if (!env)
+    return nullptr;
+  if (!instanceKeyStr || !resourceBytes)
     return invalid("Component resource drop received a null input.");
   const JniUtf8String instanceKeyUtf8(env, instanceKeyStr);
+  if (env->ExceptionCheck())
+    return nullptr;
   const char *instanceKey = instanceKeyUtf8.cString();
   if (!instanceKey)
     return invalid("Component resource drop could not read its instance key.");
   const jsize length = env->GetArrayLength(resourceBytes);
-  jbyte *bytes = env->GetByteArrayElements(resourceBytes, nullptr);
+  if (length < 0)
+    return invalid("Component resource drop could not read its carrier.");
+  jbyte *bytes =
+      length > 0 ? env->GetByteArrayElements(resourceBytes, nullptr) : nullptr;
+  if (env->ExceptionCheck()) {
+    if (bytes)
+      env->ReleaseByteArrayElements(resourceBytes, bytes, JNI_ABORT);
+    return nullptr;
+  }
   if (length > 0 && !bytes) {
     return invalid("Component resource drop could not read its carrier.");
   }
@@ -705,10 +805,16 @@ Java_crow_wasmline_JniWasmlineBindings_nativeCreateComponentHostResource(
       representation == 0)
     return nullptr;
   const JniUtf8String instanceKeyUtf8(env, instanceKeyStr);
+  if (env->ExceptionCheck())
+    return nullptr;
   const char *instanceKey = instanceKeyUtf8.cString();
   const JniUtf8String interfaceIdUtf8(env, interfaceIdStr);
+  if (env->ExceptionCheck())
+    return nullptr;
   const char *interfaceId = interfaceIdUtf8.cString();
   const JniUtf8String resourceNameUtf8(env, resourceNameStr);
+  if (env->ExceptionCheck())
+    return nullptr;
   const char *resourceName = resourceNameUtf8.cString();
   if (!instanceKey || !interfaceId || !resourceName)
     return nullptr;
@@ -727,11 +833,15 @@ JNIEXPORT jboolean JNICALL
 Java_crow_wasmline_JniWasmlineBindings_nativeTrySetOutboundHandler(
     JNIEnv *env, jclass thiz, jstring keyStr, jstring codecStr,
     jobject jDispatcher) {
-  if (!keyStr || !codecStr || !jDispatcher)
+  if (!env || !keyStr || !codecStr || !jDispatcher)
     return JNI_FALSE;
   const JniUtf8String keyUtf8(env, keyStr);
+  if (env->ExceptionCheck())
+    return JNI_FALSE;
   const char *key = keyUtf8.cString();
   const JniUtf8String codecUtf8(env, codecStr);
+  if (env->ExceptionCheck())
+    return JNI_FALSE;
   const char *codec = codecUtf8.cString();
   if (!key || !codec)
     return JNI_FALSE;
@@ -757,6 +867,8 @@ Java_crow_wasmline_JniWasmlineBindings_nativeSetComponentHostHandler(
   if (!env || !keyStr || !jDispatcher)
     return JNI_FALSE;
   const JniUtf8String keyUtf8(env, keyStr);
+  if (env->ExceptionCheck())
+    return JNI_FALSE;
   const char *key = keyUtf8.cString();
   if (!key)
     return JNI_FALSE;

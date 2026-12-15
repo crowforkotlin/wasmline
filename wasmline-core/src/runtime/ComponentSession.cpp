@@ -86,23 +86,29 @@ namespace wasmline {
         thread_local std::vector<const ComponentSession*> activeComponentSessions;
         thread_local ComponentSession* activeConversionSession = nullptr;
         thread_local std::vector<uint64_t>* activeTransientResources = nullptr;
+        thread_local std::vector<uint64_t>* activeLoweredOwnedResources = nullptr;
 
         class ComponentConversionScope {
         public:
-            ComponentConversionScope(ComponentSession* session, std::vector<uint64_t>* transient = nullptr)
-                : previous_(activeConversionSession), previousTransient_(activeTransientResources) {
+            ComponentConversionScope(ComponentSession* session, std::vector<uint64_t>* transient = nullptr,
+                                     std::vector<uint64_t>* loweredOwned = nullptr)
+                : previous_(activeConversionSession), previousTransient_(activeTransientResources),
+                  previousLoweredOwned_(activeLoweredOwnedResources) {
                 activeConversionSession = session;
                 activeTransientResources = transient;
+                activeLoweredOwnedResources = loweredOwned;
             }
 
             ~ComponentConversionScope() {
                 activeConversionSession = previous_;
                 activeTransientResources = previousTransient_;
+                activeLoweredOwnedResources = previousLoweredOwned_;
             }
 
         private:
             ComponentSession* previous_;
             std::vector<uint64_t>* previousTransient_;
+            std::vector<uint64_t>* previousLoweredOwned_;
         };
 
         class ComponentInvocationScope {
@@ -371,6 +377,48 @@ namespace wasmline {
             *value = {};
         }
 
+        bool isValidUnicodeScalar(uint32_t value) {
+            return value <= 0x10FFFFu && !(value >= 0xD800u && value <= 0xDFFFu);
+        }
+
+        bool isValidUtf8(std::string_view input) {
+            const auto* bytes = reinterpret_cast<const uint8_t*>(input.data());
+            const size_t size = input.size();
+            size_t index = 0;
+            while (index < size) {
+                const uint8_t first = bytes[index];
+                uint32_t scalar = 0;
+                size_t length = 0;
+                if (first < 0x80u) {
+                    scalar = first;
+                    length = 1;
+                } else if ((first & 0xE0u) == 0xC0u) {
+                    scalar = first & 0x1Fu;
+                    length = 2;
+                } else if ((first & 0xF0u) == 0xE0u) {
+                    scalar = first & 0x0Fu;
+                    length = 3;
+                } else if ((first & 0xF8u) == 0xF0u) {
+                    scalar = first & 0x07u;
+                    length = 4;
+                } else {
+                    return false;
+                }
+                if (length > size - index) return false;
+                for (size_t offset = 1; offset < length; ++offset) {
+                    const uint8_t next = bytes[index + offset];
+                    if ((next & 0xC0u) != 0x80u) return false;
+                    scalar = (scalar << 6) | (next & 0x3Fu);
+                }
+                if ((length == 2 && scalar < 0x80u) || (length == 3 && scalar < 0x800u) || (length == 4 && scalar < 0x10000u)) {
+                    return false;
+                }
+                if (!isValidUnicodeScalar(scalar)) return false;
+                index += length;
+            }
+            return true;
+        }
+
         bool convertToWasmtime(const ComponentValue& value, const wasmtime_component_valtype_t& type, wasmtime_component_val_t* result);
 
         bool convertFromWasmtime(const wasmtime_component_val_t& value, const wasmtime_component_valtype_t& type, ComponentValue* result);
@@ -437,12 +485,12 @@ namespace wasmline {
                 result->of.f64 = value.f64Value();
                 return true;
             case WASMTIME_COMPONENT_VALTYPE_CHAR:
-                if (value.kind() != ComponentValue::Kind::CHAR) return false;
+                if (value.kind() != ComponentValue::Kind::CHAR || !isValidUnicodeScalar(value.characterValue())) return false;
                 result->kind = WASMTIME_COMPONENT_CHAR;
                 result->of.character = value.characterValue();
                 return true;
             case WASMTIME_COMPONENT_VALTYPE_STRING:
-                if (value.kind() != ComponentValue::Kind::STRING) return false;
+                if (value.kind() != ComponentValue::Kind::STRING || !isValidUtf8(value.stringValue())) return false;
                 result->kind = WASMTIME_COMPONENT_STRING;
                 if (!setName(&result->of.string, value.stringValue())) {
                     deleteComponentValue(result);
@@ -972,7 +1020,7 @@ namespace wasmline {
                 InvocationResult::failure(WasmlineErrorCode::HANDLER_FAILED, "Component Host resource drop handler is unavailable.");
             if (!notifyHostResourceDrop(entry.hostRepresentation, entry.hostType, &dropFailure)) {
                 // The resource is already consumed: never notify its Host representation again.
-                hostRepresentations_.erase(entry.hostRepresentation);
+                hostRepresentations_.erase(HostRepresentationKey{entry.hostType, entry.hostRepresentation});
                 return ResourceDropOutcome::cleanupFailed(dropFailure.errorCode(), dropFailure.message());
             }
         }
@@ -984,8 +1032,25 @@ namespace wasmline {
             return ResourceDropOutcome::rejected(WasmlineErrorCode::REENTRANT_CALL,
                                                  "Component resource cannot be dropped during an active Component call.");
         }
-        std::lock_guard<std::mutex> lock(mutex_);
+        std::unique_lock<std::mutex> lock(mutex_, std::defer_lock);
+        if (activeComponentSessions.empty()) {
+            lock.lock();
+        } else if (!lock.try_lock()) {
+            return ResourceDropOutcome::rejected(WasmlineErrorCode::COMPONENT_CALL_FAILED,
+                                                 "Nested Component session is already active on another thread.");
+        }
         return dropResourceUnlocked(reference);
+    }
+
+    void ComponentSession::commitLoweredOwnedResources(const std::vector<uint64_t>& handles) {
+        for (const uint64_t handleId : handles) {
+            const auto found = resources_.find(handleId);
+            if (found == resources_.end()) continue;
+            if (found->second.value) {
+                wasmtime_component_resource_any_delete(found->second.value);
+            }
+            resources_.erase(found);
+        }
     }
 
     void ComponentSession::clearTransientResources(const std::vector<uint64_t>& handles) {
@@ -1026,11 +1091,12 @@ namespace wasmline {
             if (failure) *failure = InvocationResult::failure(code, std::move(message));
             return false;
         };
-        const auto trusted = hostRepresentations_.find(representation);
+        const HostRepresentationKey key{hostType, representation};
+        const auto trusted = hostRepresentations_.find(key);
         if (trusted == hostRepresentations_.end()) return true;
         const auto binding =
             std::find_if(importedResourceBindings_.begin(), importedResourceBindings_.end(), [hostType, &trusted, this](const auto& item) {
-                if (hostType != 0 && item->hostType != hostType) return false;
+                if (item->hostType != hostType) return false;
                 const auto type = resourceTypes_.find(trusted->second.typeId);
                 return type != resourceTypes_.end() && item->type && wasmtime_component_resource_type_equal(item->type, type->second);
             });
@@ -1040,22 +1106,31 @@ namespace wasmline {
         if (!componentHostHandler_)
             return reportFailure(WasmlineErrorCode::HANDLER_FAILED,
                                  "No typed Component host adapter is registered for the Host resource drop.");
-        InvocationResult result =
-            componentHostHandler_->onComponentHostResourceDrop((*binding)->interfaceName, (*binding)->resourceName, representation);
+        InvocationResult result = [&]() {
+            try {
+                return componentHostHandler_->onComponentHostResourceDrop((*binding)->interfaceName, (*binding)->resourceName,
+                                                                          representation);
+            } catch (const std::exception& error) {
+                return InvocationResult::failure(WasmlineErrorCode::HANDLER_FAILED, error.what());
+            } catch (...) {
+                return InvocationResult::failure(WasmlineErrorCode::HANDLER_FAILED, "Component Host resource drop handler failed.");
+            }
+        }();
         if (!result.isSuccess()) return reportFailure(result.errorCode(), result.message());
         hostRepresentations_.erase(trusted);
         return true;
     }
 
     void ComponentSession::clearHostRepresentations() {
-        std::vector<uint32_t> representations;
-        representations.reserve(hostRepresentations_.size());
+        std::vector<HostRepresentationKey> keys;
+        keys.reserve(hostRepresentations_.size());
         for (const auto& item : hostRepresentations_)
-            representations.push_back(item.first);
-        for (const uint32_t representation : representations) {
-            if (!notifyHostResourceDrop(representation)) {
-                LOGE("[Wasmtime] ComponentSession -> Failed to release Host resource representation %u: %s", representation, key_.c_str());
-                hostRepresentations_.erase(representation);
+            keys.push_back(item.first);
+        for (const HostRepresentationKey& key : keys) {
+            if (!notifyHostResourceDrop(key.representation, key.hostType)) {
+                LOGE("[Wasmtime] ComponentSession -> Failed to release Host resource representation (%u, %u): %s", key.hostType,
+                     key.representation, key_.c_str());
+                hostRepresentations_.erase(key);
             }
         }
     }
@@ -1073,6 +1148,10 @@ namespace wasmline {
         const ComponentResourceReference& reference = value.resourceValue();
         if (reference.instanceKey != key_ || reference.handleId == 0 || reference.typeId == 0 || reference.generation == 0)
             return invalid();
+        if (activeLoweredOwnedResources && std::find(activeLoweredOwnedResources->begin(), activeLoweredOwnedResources->end(),
+                                                     reference.handleId) != activeLoweredOwnedResources->end()) {
+            return invalid();
+        }
         const auto* expectedType = type.kind == WASMTIME_COMPONENT_VALTYPE_OWN ? type.of.own : type.of.borrow;
         const auto found = resources_.find(reference.handleId);
         if (found == resources_.end() && reference.origin == ComponentResourceOrigin::HOST &&
@@ -1082,11 +1161,13 @@ namespace wasmline {
                        item.second.generation == reference.generation;
             });
             if (trusted == hostRepresentations_.end()) return invalid();
-            const auto binding =
-                std::find_if(importedResourceBindings_.begin(), importedResourceBindings_.end(),
-                             [expectedType](const auto& item) { return wasmtime_component_resource_type_equal(item->type, expectedType); });
+            const auto binding = std::find_if(
+                importedResourceBindings_.begin(), importedResourceBindings_.end(), [expectedType, &trusted](const auto& item) {
+                    return item->hostType == trusted->first.hostType && wasmtime_component_resource_type_equal(item->type, expectedType);
+                });
             if (binding == importedResourceBindings_.end()) return invalid();
-            wasmtime_component_resource_host_t* host = wasmtime_component_resource_host_new(false, trusted->first, (*binding)->hostType);
+            wasmtime_component_resource_host_t* host =
+                wasmtime_component_resource_host_new(false, trusted->first.representation, (*binding)->hostType);
             if (!host) return invalid();
             wasmtime_component_resource_any_t* any = nullptr;
             wasmtime_error_t* error = wasmtime_component_resource_host_to_any(context_, host, &any);
@@ -1117,11 +1198,12 @@ namespace wasmline {
         result->kind = WASMTIME_COMPONENT_RESOURCE;
         result->of.resource = clone;
         if (type.kind == WASMTIME_COMPONENT_VALTYPE_OWN) {
-            if (found->second.origin == ComponentResourceOrigin::HOST) {
-                hostRepresentations_[found->second.hostRepresentation] = reference;
+            if (activeLoweredOwnedResources) {
+                activeLoweredOwnedResources->push_back(reference.handleId);
+            } else {
+                wasmtime_component_resource_any_delete(found->second.value);
+                resources_.erase(found);
             }
-            wasmtime_component_resource_any_delete(found->second.value);
-            resources_.erase(found);
         }
         return true;
     }
@@ -1141,7 +1223,7 @@ namespace wasmline {
         if (!hostError && host) {
             const uint32_t representation = wasmtime_component_resource_host_rep(host);
             const uint32_t hostType = wasmtime_component_resource_host_type(host);
-            const auto trusted = hostRepresentations_.find(representation);
+            const auto trusted = hostRepresentations_.find(HostRepresentationKey{hostType, representation});
             if (trusted == hostRepresentations_.end()) {
                 wasmtime_component_resource_host_delete(host);
                 return false;
@@ -1192,16 +1274,17 @@ namespace wasmline {
             return true;
         }
         if (hostError) wasmtime_error_delete(hostError);
+        std::unique_ptr<wasmtime_component_resource_type_t, decltype(&wasmtime_component_resource_type_delete)> actualType(
+            wasmtime_component_resource_any_type(value.of.resource), &wasmtime_component_resource_type_delete);
+        if (!actualType || !wasmtime_component_resource_type_equal(actualType.get(), expectedType)) {
+            return false;
+        }
         wasmtime_component_resource_any_t* clone = wasmtime_component_resource_any_clone(value.of.resource);
         if (!clone) return false;
         ComponentResourceReference reference;
         const ComponentResourceOwnership ownership = owned ? ComponentResourceOwnership::OWN : ComponentResourceOwnership::BORROW;
         if (!registerResource(clone, ownership, ComponentResourceOrigin::GUEST, &reference)) {
             wasmtime_component_resource_any_delete(clone);
-            return false;
-        }
-        if (!wasmtime_component_resource_type_equal(resourceTypes_.at(reference.typeId), expectedType)) {
-            dropResourceUnlocked(reference);
             return false;
         }
         if (!owned && transientBorrowed) transientBorrowed->push_back(reference.handleId);
@@ -1247,13 +1330,20 @@ namespace wasmline {
     bool ComponentSession::createHostResource(std::string_view interfaceName, std::string_view resourceName, uint32_t representation,
                                               ComponentResourceReference* reference) {
         if (std::find(activeComponentSessions.begin(), activeComponentSessions.end(), this) != activeComponentSessions.end()) return false;
-        std::lock_guard<std::mutex> lock(mutex_);
+        std::unique_lock<std::mutex> lock(mutex_, std::defer_lock);
+        if (activeComponentSessions.empty()) {
+            lock.lock();
+        } else if (!lock.try_lock()) {
+            return false;
+        }
         if (!initialized_ || !reference || representation == 0) return false;
         const auto binding = std::find_if(importedResourceBindings_.begin(), importedResourceBindings_.end(),
                                           [interfaceName, resourceName](const auto& item) {
                                               return item->interfaceName == interfaceName && item->resourceName == resourceName;
                                           });
         if (binding == importedResourceBindings_.end()) return false;
+        const HostRepresentationKey repKey{(*binding)->hostType, representation};
+        if (hostRepresentations_.find(repKey) != hostRepresentations_.end()) return false;
         wasmtime_component_resource_host_t* host = wasmtime_component_resource_host_new(true, representation, (*binding)->hostType);
         if (!host) return false;
         wasmtime_component_resource_any_t* any = nullptr;
@@ -1294,7 +1384,7 @@ namespace wasmline {
         resources_.emplace(handleId, entry);
         *reference =
             ComponentResourceReference{key_, typeId, handleId, generation, ComponentResourceOwnership::OWN, ComponentResourceOrigin::HOST};
-        hostRepresentations_[representation] = *reference;
+        hostRepresentations_.emplace(repKey, *reference);
         return true;
     }
 
@@ -1710,6 +1800,7 @@ namespace wasmline {
 
         if (!registerServiceImports() || !registerComponentHostImports()) return false;
 
+        ComponentInvocationScope invocationScope(this);
         wasmtime_error_t* instantiateError = wasmtime_component_linker_instantiate(linker_, context_, component_, &instance_);
         if (instantiateError) {
             LOGE("[Wasmtime] ComponentSession -> Instantiation failed: %s", wasmtime::errorMessage(instantiateError).c_str());
@@ -1769,7 +1860,8 @@ namespace wasmline {
         std::vector<bool> parameterTypeOwned(parameterCount, false);
         std::vector<wasmtime_component_val_t> callArguments(parameterCount);
         std::vector<uint64_t> transientBorrowed;
-        ComponentConversionScope conversionScope(this, &transientBorrowed);
+        std::vector<uint64_t> loweredOwned;
+        ComponentConversionScope conversionScope(this, &transientBorrowed, &loweredOwned);
         resourceConversionInvalid_ = false;
         for (size_t index = 0; index < parameterCount; ++index) {
             const char* parameterName = nullptr;
@@ -1798,6 +1890,7 @@ namespace wasmline {
             }
         }
         resourceConversionInvalid_ = false;
+        commitLoweredOwnedResources(loweredOwned);
 
         wasmtime_component_valtype_t resultType{};
         const bool hasResult = wasmtime_component_func_type_result(functionType, &resultType);
@@ -1840,8 +1933,11 @@ namespace wasmline {
 
     bool ComponentSession::toWasmtimeValue(const ComponentValue& value, const wasmtime_component_valtype_t& type,
                                            wasmtime_component_val_t* result) {
-        ComponentConversionScope scope(this);
-        return convertToWasmtime(value, type, result);
+        std::vector<uint64_t> loweredOwned;
+        ComponentConversionScope scope(this, activeTransientResources, &loweredOwned);
+        if (!convertToWasmtime(value, type, result)) return false;
+        commitLoweredOwnedResources(loweredOwned);
+        return true;
     }
 
     bool ComponentSession::fromWasmtimeValue(const wasmtime_component_val_t& value, const wasmtime_component_valtype_t& type,

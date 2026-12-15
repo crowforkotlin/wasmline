@@ -1,7 +1,7 @@
 package crow.wasmline.plugin.core.toolchain
 
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
-import org.apache.commons.compress.archivers.zip.ZipArchiveInputStream
+import org.apache.commons.compress.archivers.zip.ZipFile
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
@@ -47,9 +47,10 @@ internal object SecureArchiveExtractor {
     }
 
     private fun extractZip(archive: File, destination: File) {
-        ZipArchiveInputStream(archive.inputStream()).use { zip ->
-            var entry = zip.nextZipEntry
-            while (entry != null) {
+        ZipFile.builder().setFile(archive).get().use { zip ->
+            val entries = zip.entries
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
                 require(!entry.isUnixSymlink) {
                     "Tool archive contains an unsupported link entry: " + entry.name
                 }
@@ -58,9 +59,13 @@ internal object SecureArchiveExtractor {
                     Files.createDirectories(output)
                 } else {
                     output.parent?.let { parent -> Files.createDirectories(parent) }
-                    Files.copy(zip, output, StandardCopyOption.REPLACE_EXISTING)
+                    zip.getInputStream(entry).use { input ->
+                        Files.copy(input, output, StandardCopyOption.REPLACE_EXISTING)
+                    }
+                    if (entry.unixMode and 0b001_001_001 != 0) {
+                        output.toFile().setExecutable(true, false)
+                    }
                 }
-                entry = zip.nextZipEntry
             }
         }
     }

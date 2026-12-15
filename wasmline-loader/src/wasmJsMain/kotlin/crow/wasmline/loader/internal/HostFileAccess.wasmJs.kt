@@ -4,7 +4,7 @@ internal actual fun hostPathExists(path: String): Boolean = browserHostPathExist
 
 internal actual fun hostFileSize(path: String): Long? = browserHostFileSize(path)
 
-internal actual fun readHostFileBytes(path: String): ByteArray? = browserReadHostFileBytes(path)
+internal actual fun readHostFileBytes(path: String, maxBytes: Long): HostFileReadResult = browserReadHostFileBytes(path, maxBytes)
 
 internal actual fun resolveHostArtifactPath(manifestPath: String, artifactRelativePath: String): String =
     browserResolveHostArtifactPath(manifestPath, artifactRelativePath)

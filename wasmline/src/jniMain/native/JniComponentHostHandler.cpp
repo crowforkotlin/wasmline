@@ -49,8 +49,15 @@ JniComponentHostHandler::JniComponentHostHandler(JNIEnv *env,
   if (!env || !dispatcher || env->GetJavaVM(&jvm) != JNI_OK || !jvm)
     return;
   javaDispatcherRef = env->NewGlobalRef(dispatcher);
-  if (!javaDispatcherRef)
+  if (!javaDispatcherRef || env->ExceptionCheck()) {
+    if (env->ExceptionCheck())
+      env->ExceptionClear();
+    if (javaDispatcherRef) {
+      env->DeleteGlobalRef(javaDispatcherRef);
+      javaDispatcherRef = nullptr;
+    }
     return;
+  }
 
   jclass dispatcherClass = env->GetObjectClass(dispatcher);
   if (!dispatcherClass) {
@@ -123,18 +130,37 @@ wasmline::InvocationResult JniComponentHostHandler::onComponentHostInvoke(
   const std::string interfaceText(interfaceName);
   const std::string functionText(functionName);
   jstring javaInterface = newJavaStringFromUtf8(env, interfaceText);
-  jstring javaFunction = newJavaStringFromUtf8(env, functionText);
-  jbyteArray javaArguments =
-      env->NewByteArray(static_cast<jsize>(encodedArguments.size()));
-  if (!javaInterface || !javaFunction || !javaArguments) {
-    if (javaInterface)
-      env->DeleteLocalRef(javaInterface);
-    if (javaFunction)
-      env->DeleteLocalRef(javaFunction);
-    if (javaArguments)
-      env->DeleteLocalRef(javaArguments);
+  if (!javaInterface || env->ExceptionCheck()) {
     if (env->ExceptionCheck())
       env->ExceptionClear();
+    if (javaInterface)
+      env->DeleteLocalRef(javaInterface);
+    detach();
+    return handlerFailure(
+        wasmline::WasmlineErrorCode::TRANSPORT_FAILURE,
+        "Wasmline could not allocate typed Component JNI arguments.");
+  }
+  jstring javaFunction = newJavaStringFromUtf8(env, functionText);
+  if (!javaFunction || env->ExceptionCheck()) {
+    if (env->ExceptionCheck())
+      env->ExceptionClear();
+    env->DeleteLocalRef(javaInterface);
+    if (javaFunction)
+      env->DeleteLocalRef(javaFunction);
+    detach();
+    return handlerFailure(
+        wasmline::WasmlineErrorCode::TRANSPORT_FAILURE,
+        "Wasmline could not allocate typed Component JNI arguments.");
+  }
+  jbyteArray javaArguments =
+      env->NewByteArray(static_cast<jsize>(encodedArguments.size()));
+  if (!javaArguments || env->ExceptionCheck()) {
+    if (env->ExceptionCheck())
+      env->ExceptionClear();
+    env->DeleteLocalRef(javaInterface);
+    env->DeleteLocalRef(javaFunction);
+    if (javaArguments)
+      env->DeleteLocalRef(javaArguments);
     detach();
     return handlerFailure(
         wasmline::WasmlineErrorCode::TRANSPORT_FAILURE,

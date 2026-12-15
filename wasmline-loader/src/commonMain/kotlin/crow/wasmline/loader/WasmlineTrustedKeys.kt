@@ -46,6 +46,11 @@ class WasmlineTrustedKeySet private constructor(private val entries: List<Truste
         private val entries = mutableListOf<TrustedKeyEntry>()
 
         fun add(algorithm: String, keyId: String?, publicKey: ByteArray): Builder {
+            if (algorithm == "Ed25519") {
+                require(publicKey.size == ED25519_PUBLIC_KEY_LENGTH) {
+                    "Ed25519 public key must be $ED25519_PUBLIC_KEY_LENGTH bytes, got ${publicKey.size}"
+                }
+            }
             entries.add(TrustedKeyEntry(algorithm, keyId, publicKey.copyOf()))
             return this
         }
@@ -56,6 +61,8 @@ class WasmlineTrustedKeySet private constructor(private val entries: List<Truste
         fun build(): WasmlineTrustedKeySet = WasmlineTrustedKeySet(entries.toList())
     }
 }
+
+private const val ED25519_PUBLIC_KEY_LENGTH: Int = 32
 
 private fun String.decodeHexToByteArray(): ByteArray {
     require(length % 2 == 0) { "Hex string must have even length, got $length" }

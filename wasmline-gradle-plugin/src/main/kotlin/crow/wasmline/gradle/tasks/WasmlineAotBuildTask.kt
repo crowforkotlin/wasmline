@@ -66,13 +66,13 @@ internal abstract class WasmlineAotBuildTask : DefaultTask() {
     @get:Input
     abstract val aotGenerationStrategies: ListProperty<String>
 
-    @get:Input
+    @get:Internal
     abstract val autoDownload: Property<Boolean>
 
     @get:Input
     abstract val buildHost: Property<String>
 
-    @get:Input
+    @get:Internal
     abstract val maxParallelCompilations: Property<Int>
 
     @get:Internal

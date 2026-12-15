@@ -28,9 +28,7 @@ internal object WasmlineComponentBindings {
         ) {
             "Component Service handlers require COMPONENT_MODEL with invocationProtocol=WASMLINE_SERVICE."
         }
-        if (wasmline.hostServiceRegistry.registerRaw(handler)) {
-            wasmline.setOutbound(wasmline.hostServiceRegistry.dispatcher)
-        }
+        wasmline.hostServiceRegistry.registerRaw(handler, wasmline::setOutbound)
         return wasmline
     }
 }

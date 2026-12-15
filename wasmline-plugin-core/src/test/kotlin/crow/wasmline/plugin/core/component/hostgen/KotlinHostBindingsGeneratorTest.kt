@@ -636,6 +636,131 @@ class KotlinHostBindingsGeneratorTest {
         }
     }
 
+    @Test
+    fun rejectsUseImportedResourcesWhenResourcesAreDisabled() = withGeneratorDirectory { root ->
+        val wit = File(root, "wit").apply { mkdirs() }
+        File(wit, "world.wit").writeText(
+            """
+            package sample:use-resource@1.0.0;
+            interface shared {
+              resource handle;
+            }
+            interface api {
+              use shared.{handle};
+              take: func(h: borrow<handle>);
+            }
+            world plugin { export api; }
+            """.trimIndent(),
+        )
+        val failure = assertFailsWith<UnsupportedWitFeatureException> {
+            KotlinHostBindingsGenerator.generate(
+                KotlinHostBindingsRequest(wit, File(root, "generated"), "plugin", "generated.useres", allowResources = false),
+            )
+        }
+        assertTrue(failure.message.orEmpty().contains("shared.handle"), failure.message)
+    }
+
+    @Test
+    fun rejectsDualImportAndExportResourceInterface() = withGeneratorDirectory { root ->
+        val wit = File(root, "wit").apply { mkdirs() }
+        File(wit, "world.wit").writeText(
+            """
+            package sample:dual-resource@1.0.0;
+            interface api {
+              resource handle {
+                ping: func();
+              }
+            }
+            world plugin {
+              import api;
+              export api;
+            }
+            """.trimIndent(),
+        )
+        assertFailsWith<UnsupportedWitFeatureException> {
+            KotlinHostBindingsGenerator.generate(
+                KotlinHostBindingsRequest(wit, File(root, "generated"), "plugin", "generated.dual", allowResources = true),
+            )
+        }
+    }
+
+    @Test
+    fun importedResourceWithCloseMethodAndDisambiguatedTypeNamesCompile() = withGeneratorDirectory { root ->
+        val wit = File(root, "wit").apply { mkdirs() }
+        File(wit, "world.wit").writeText(
+            """
+            package sample:hardened@1.0.0;
+            interface store {
+              record store { id: u32, }
+              flags mode { none, read, write, }
+              type maybe-text = option<string>;
+              record nested-alias { value: option<maybe-text>, }
+              resource handle {
+                close: func();
+                read: func(m: mode) -> nested-alias;
+              }
+              info: func(s: store) -> store;
+            }
+            world plugin {
+              import store;
+            }
+            """.trimIndent(),
+        )
+        val generated = KotlinHostBindingsGenerator.generate(
+            KotlinHostBindingsRequest(wit, File(root, "generated"), "plugin", "generated.hardened", allowResources = true),
+        )
+        val source = generated.outputFile.readText()
+        assertTrue(source.contains("interface StoreHost {"), source)
+        assertTrue(source.contains("val EMPTY = Mode(0UL)"), source)
+        assertTrue(source.contains("val NONE = Mode(1UL shl 0)"), source)
+        assertTrue(source.contains("val value: WasmlineWitOption<MaybeText>"), source)
+        val hostHandleBlock = source.substringAfter("interface StoreHost {").substringBefore("fun info(")
+        assertEquals(1, Regex("""fun close\(\)""").findAll(hostHandleBlock).count(), source)
+        compileGenerated(generated.outputFile, File(root, "classes"))
+    }
+
+    @Test
+    fun rejectsFlagsWithMoreThan64Entries() = withGeneratorDirectory { root ->
+        val wit = File(root, "wit").apply { mkdirs() }
+        val flags = (0..64).joinToString(", ") { "f$it" }
+        File(wit, "world.wit").writeText(
+            """
+            package sample:bigflags@1.0.0;
+            interface api {
+              flags huge { $flags }
+              get: func() -> huge;
+            }
+            world plugin { export api; }
+            """.trimIndent(),
+        )
+        assertFailsWith<UnsupportedWitFeatureException> {
+            KotlinHostBindingsGenerator.generate(
+                KotlinHostBindingsRequest(wit, File(root, "generated"), "plugin", "generated.bigflags"),
+            )
+        }
+    }
+
+    @Test
+    fun rejectsImportedResourceMethodWithResourceParameter() = withGeneratorDirectory { root ->
+        val wit = File(root, "wit").apply { mkdirs() }
+        File(wit, "world.wit").writeText(
+            """
+            package sample:resparam@1.0.0;
+            interface api {
+              resource handle {
+                merge: func(other: borrow<handle>);
+              }
+            }
+            world plugin { import api; }
+            """.trimIndent(),
+        )
+        assertFailsWith<UnsupportedWitFeatureException> {
+            KotlinHostBindingsGenerator.generate(
+                KotlinHostBindingsRequest(wit, File(root, "generated"), "plugin", "generated.resparam", allowResources = true),
+            )
+        }
+    }
+
     private fun compileGenerated(source: File, output: File) {
         val runtimeJar = File(WasmlineComponentContract::class.java.protectionDomain.codeSource.location.toURI())
         val stdlibJar = File(Unit::class.java.protectionDomain.codeSource.location.toURI())

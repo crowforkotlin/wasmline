@@ -121,7 +121,16 @@ internal object WasmlineArtifactSelector {
                 }
             }
         }
-        return uniqueCandidate(candidates, format)
+        if (candidates.isEmpty()) return WasmlineArtifactSelection.NotCompatible
+        val prioritized = if (format == WasmlineArtifactFormat.CWASM) {
+            val profileOrder = host.nativeRuntimeInfo?.supportedCpuFeatureProfiles?.toList().orEmpty()
+            val profileRank = profileOrder.withIndex().associate { (index, profile) -> profile to index }
+            val bestRank = candidates.minOf { profileRank[it.target.cpuFeatureProfile] ?: Int.MAX_VALUE }
+            candidates.filter { (profileRank[it.target.cpuFeatureProfile] ?: Int.MAX_VALUE) == bestRank }
+        } else {
+            candidates
+        }
+        return uniqueCandidate(prioritized, format)
     }
 
     private fun WasmlineArtifactTarget.matchesHost(requiredFormat: WasmlineArtifactFormat, host: WasmlineHostArtifactTarget): Boolean {

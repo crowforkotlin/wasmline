@@ -104,7 +104,13 @@ internal class WasmlineTypedEntryPointRewriter(
         val contract = resolveContractForTypedEntryPoint(call, runtimeSymbols, file, ownerDeclaration) ?: return null
         val bridgeClass = generatedBridges[contract.symbol]
             ?: runtimeSymbols.bridgeClassSymbol(contract)?.owner
-            ?: generateBridge(contract, file, pluginContext, runtimeSymbols).also { generatedBridges[contract.symbol] = it }
+            ?: run {
+                val validator = WasmlineServiceContractValidator(messageCollector)
+                if (!validator.validate(contract, file)) return null
+                generateBridge(contract, file, pluginContext, runtimeSymbols, messageCollector)
+                    ?.also { generatedBridges[contract.symbol] = it }
+                    ?: return null
+            }
         val builder = DeclarationIrBuilder(pluginContext, ownerDeclaration.symbol, call.startOffset, call.endOffset)
         return when {
             runtimeSymbols.isHostLinkCall(call.symbol) -> {

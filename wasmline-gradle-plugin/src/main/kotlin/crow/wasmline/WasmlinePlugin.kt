@@ -13,6 +13,7 @@ import crow.wasmline.gradle.tasks.WasmlineAssembleTask
 import crow.wasmline.gradle.tasks.WasmlineCheckAotCompatibilityTask
 import crow.wasmline.gradle.tasks.WasmlineComponentizeTask
 import crow.wasmline.gradle.tasks.WasmlineGenerateHostWitBindingsTask
+import crow.wasmline.gradle.tasks.WasmlineGenerateKeyPairTask
 import crow.wasmline.gradle.tasks.WasmlineGenerateTrustedKeysTask
 import crow.wasmline.gradle.tasks.WasmlineGenerateWitBindingsTask
 import crow.wasmline.gradle.tasks.WasmlineMarkAssembleAttemptTask
@@ -23,8 +24,6 @@ import crow.wasmline.plugin.core.aot.WasmlineAotTargetSpec
 import crow.wasmline.plugin.core.aot.WasmlineArtifactTargetFactory
 import crow.wasmline.plugin.core.aot.WasmlineRawAbiMetadataCodec
 import crow.wasmline.plugin.core.aot.decodeAotGenerations
-import crow.wasmline.plugin.core.manifest.ManifestKeyGenerator
-import crow.wasmline.plugin.core.trust.PersistentKeyFiles
 import crow.wasmline.plugin.core.util.PlatformDetector
 import org.gradle.api.GradleException
 import org.gradle.api.Project
@@ -40,7 +39,6 @@ import org.jetbrains.kotlin.gradle.plugin.SubpluginArtifact
 import org.jetbrains.kotlin.gradle.plugin.SubpluginOption
 import org.jetbrains.kotlin.gradle.targets.js.KotlinWasmTargetType
 import org.jetbrains.kotlin.gradle.targets.js.ir.KotlinJsIrTarget
-import org.slf4j.LoggerFactory
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
@@ -110,13 +108,14 @@ public class WasmlinePlugin private constructor(@Suppress("UNUSED_PARAMETER") ma
         version = BuildConfig.KOTLIN_PLUGIN_VERSION,
     )
 
-    override fun applyToCompilation(kotlinCompilation: KotlinCompilation<*>): Provider<List<SubpluginOption>> =
-        kotlinCompilation.target.project.provider {
-            val extension = kotlinCompilation.target.project.extensions.getByType(WasmlineExtension::class.java)
+    override fun applyToCompilation(kotlinCompilation: KotlinCompilation<*>): Provider<List<SubpluginOption>> {
+        val extension = kotlinCompilation.target.project.extensions.getByType(WasmlineExtension::class.java)
+        val isWasmWasi = isWasmWasiCompilation(kotlinCompilation)
+        return extension.manifest.executionModel.zip(extension.manifest.invocationProtocol) { model, protocol ->
             val guestTransport = resolveGuestTransport(
-                compilation = kotlinCompilation,
-                executionModel = extension.manifest.executionModel.get(),
-                invocationProtocol = extension.manifest.invocationProtocol.get(),
+                isWasmWasi = isWasmWasi,
+                executionModel = model,
+                invocationProtocol = protocol,
             )
             listOf(
                 SubpluginOption(
@@ -125,6 +124,7 @@ public class WasmlinePlugin private constructor(@Suppress("UNUSED_PARAMETER") ma
                 ),
             )
         }
+    }
 
     override fun apply(target: Project) {
         super.apply(target)
@@ -133,30 +133,31 @@ public class WasmlinePlugin private constructor(@Suppress("UNUSED_PARAMETER") ma
         // 1. Create the DSL extension (available for all projects)
         val extension = target.extensions.create("wasmline", WasmlineExtension::class.java, target)
 
-        // 2. Get Kotlin multiplatform extension if available
-        val kotlinExtension = target.extensions.findByType(KotlinMultiplatformExtension::class.java)
-        val kotlinJvmExtension = target.extensions.findByType(KotlinJvmProjectExtension::class.java)
-
-        target.afterEvaluate {
-            configureHostBindings(target, extension, kotlinExtension, kotlinJvmExtension)
-            configureHostTrust(target, extension, kotlinExtension, kotlinJvmExtension)
-        }
-        if (kotlinExtension == null) return
-
+        // 2. React to Kotlin Multiplatform plugin regardless of application order
         val wasiTasksRegistered = AtomicBoolean(false)
-        target.afterEvaluate {
-            if (wasiTasksRegistered.get()) {
-                configureAssembleTaskGraph(project = target, ext = extension)
+        val kmpConfigured = AtomicBoolean(false)
+
+        target.pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
+            if (!kmpConfigured.compareAndSet(false, true)) return@withPlugin
+            val kotlinExtension = target.extensions.getByType(KotlinMultiplatformExtension::class.java)
+            // Register Wasmtime tasks only once, even when a project declares multiple WASI targets.
+            kotlinExtension.targets.withType(KotlinJsIrTarget::class.java).configureEach { wasiTarget ->
+                if (wasiTarget.wasmTargetType == KotlinWasmTargetType.WASI && wasiTasksRegistered.compareAndSet(false, true)) {
+                    createComponentDownloadTask(project = target, ext = extension)
+                    createGenerateKeyPairTasks(project = target)
+                    registerAssembleTasks(project = target, ext = extension)
+                    registerServerDeployTask(project = target, ext = extension)
+                }
             }
         }
 
-        // Register Wasmtime tasks only once, even when a project declares multiple WASI targets.
-        kotlinExtension.targets.withType(KotlinJsIrTarget::class.java).configureEach { wasiTarget ->
-            if (wasiTarget.wasmTargetType == KotlinWasmTargetType.WASI && wasiTasksRegistered.compareAndSet(false, true)) {
-                createComponentDownloadTask(project = target, ext = extension)
-                createGenerateKeyPairTasks(project = target)
-                registerAssembleTasks(project = target, ext = extension)
-                registerServerDeployTask(project = target, ext = extension)
+        target.afterEvaluate {
+            val kotlinExtension = target.extensions.findByType(KotlinMultiplatformExtension::class.java)
+            val kotlinJvmExtension = target.extensions.findByType(KotlinJvmProjectExtension::class.java)
+            configureHostBindings(target, extension, kotlinExtension, kotlinJvmExtension)
+            configureHostTrust(target, extension, kotlinExtension, kotlinJvmExtension)
+            if (wasiTasksRegistered.get()) {
+                configureAssembleTaskGraph(project = target, ext = extension)
             }
         }
     }
@@ -179,10 +180,9 @@ public class WasmlinePlugin private constructor(@Suppress("UNUSED_PARAMETER") ma
     // ==================== Task registration ====================
 
     private fun registerAssembleTasks(project: Project, ext: WasmlineExtension) {
-        val debugCompileTask = "compileDevelopmentLibraryKotlinWasmWasiOptimize"
-        val releaseCompileTask = "compileProductionLibraryKotlinWasmWasiOptimize"
-        val debugAssemblePath = "${project.path}:${WasmlineBuildVariant.DEBUG.assembleTaskName}"
-        val releaseAssemblePath = "${project.path}:${WasmlineBuildVariant.RELEASE.assembleTaskName}"
+        val pathPrefix = if (project.path == ":") "" else project.path
+        val debugAssemblePath = "$pathPrefix:${WasmlineBuildVariant.DEBUG.assembleTaskName}"
+        val releaseAssemblePath = "$pathPrefix:${WasmlineBuildVariant.RELEASE.assembleTaskName}"
         val stateServiceName = "wasmlineAssembleState" + project.path
             .replace(Regex("[^A-Za-z0-9_]"), "_")
         val assembleStateService = project.gradle.sharedServices.registerIfAbsent(
@@ -286,18 +286,35 @@ public class WasmlinePlugin private constructor(@Suppress("UNUSED_PARAMETER") ma
         project: Project,
         ext: WasmlineExtension,
         stateService: Provider<WasmlineAssembleStateService>,
-    ) = project.tasks.register("wasmlineCheckAotCompatibility", WasmlineCheckAotCompatibilityTask::class.java) { task ->
-        task.assembleStateService.set(stateService)
-        task.usesService(stateService)
-        task.aotGenerationStrategies.set(ext.wasmtime.aotCompatibility.generationStrategies)
-        task.requestedBackends.set(project.provider { requestedAotBackends(ext) })
-        task.nativeTargetCount.set(project.provider { requestedAotTargetSpecs(ext).size })
-        task.offline.set(project.provider { project.gradle.startParameter.isOffline })
-        task.suppressCompatibilityWarning.set(ext.wasmtime.aotCompatibility.suppressCompatibilityWarning)
-        task.reportFile.set(project.layout.buildDirectory.file("reports/wasmline/aot-compatibility-check.json"))
-        task.cacheDirectory.set(
-            File(System.getProperty("user.home"), ".gradle/caches/wasmline/aot-compatibility"),
-        )
+    ): TaskProvider<WasmlineCheckAotCompatibilityTask> {
+        val offline = project.gradle.startParameter.isOffline
+        val targetsProvider = ext.wasmtime.targetsProvider
+        val buildDir = project.layout.buildDirectory
+        return project.tasks.register("wasmlineCheckAotCompatibility", WasmlineCheckAotCompatibilityTask::class.java) { task ->
+            task.assembleStateService.set(stateService)
+            task.usesService(stateService)
+            task.aotGenerationStrategies.set(ext.wasmtime.aotCompatibility.generationStrategies)
+            task.requestedBackends.set(
+                targetsProvider.map { targets ->
+                    WasmlineArtifactTargetFactory.create(targets.map(WasmtimeTarget::targetName))
+                        .map(WasmlineAotTargetSpec::artifactBackend)
+                        .map(WasmlineEngineKind::name)
+                        .distinct()
+                        .sorted()
+                },
+            )
+            task.nativeTargetCount.set(
+                targetsProvider.map { targets ->
+                    WasmlineArtifactTargetFactory.create(targets.map(WasmtimeTarget::targetName)).size
+                },
+            )
+            task.offline.set(offline)
+            task.suppressCompatibilityWarning.set(ext.wasmtime.aotCompatibility.suppressCompatibilityWarning)
+            task.reportFile.set(buildDir.file("reports/wasmline/aot-compatibility-check.json"))
+            task.cacheDirectory.set(
+                File(System.getProperty("user.home"), ".gradle/caches/wasmline/aot-compatibility"),
+            )
+        }
     }
 
     private fun requestedAotTargetSpecs(ext: WasmlineExtension): List<WasmlineAotTargetSpec> =
@@ -322,45 +339,43 @@ public class WasmlinePlugin private constructor(@Suppress("UNUSED_PARAMETER") ma
         }
     }
 
-    private fun requestedAotBackends(ext: WasmlineExtension): List<String> = requestedAotTargetSpecs(ext)
-        .map(WasmlineAotTargetSpec::artifactBackend)
-        .map(WasmlineEngineKind::name)
-        .distinct()
-        .sorted()
-
-    private fun registerGenerateBindingsTask(project: Project, ext: WasmlineExtension) = project.tasks.register(
-        "wasmlineGenerateWitBindings",
-        WasmlineGenerateWitBindingsTask::class.java,
-    ) { task ->
-        task.group = "wasmline"
-        task.description = "Generate Kotlin Component bindings from WIT"
-        val componentService = ext.manifest.executionModel.get() == WasmlineExecutionModel.COMPONENT_MODEL &&
-            ext.manifest.invocationProtocol.get() == WasmlineInvocationProtocol.WASMLINE_SERVICE
-        if (!componentService) {
-            task.witDirectory.set(ext.component.witDirectory)
+    private fun registerGenerateBindingsTask(project: Project, ext: WasmlineExtension): TaskProvider<WasmlineGenerateWitBindingsTask> {
+        val buildDir = project.layout.buildDirectory
+        val generatedDir = ext.component.generatedSourcesDirectory
+        return project.tasks.register(
+            "wasmlineGenerateWitBindings",
+            WasmlineGenerateWitBindingsTask::class.java,
+        ) { task ->
+            task.group = "wasmline"
+            task.description = "Generate Kotlin Component bindings from WIT"
+            val componentService = ext.manifest.executionModel.get() == WasmlineExecutionModel.COMPONENT_MODEL &&
+                ext.manifest.invocationProtocol.get() == WasmlineInvocationProtocol.WASMLINE_SERVICE
+            if (!componentService) {
+                task.witDirectory.set(ext.component.witDirectory)
+            }
+            task.outputDirectory.set(
+                ext.manifest.executionModel.zip(ext.manifest.invocationProtocol) { model, protocol ->
+                    model == WasmlineExecutionModel.COMPONENT_MODEL &&
+                        protocol == WasmlineInvocationProtocol.WASMLINE_SERVICE
+                }.flatMap { isComponentService ->
+                    if (isComponentService) {
+                        buildDir.dir("generated/wasmline/component-service")
+                    } else {
+                        generatedDir
+                    }
+                },
+            )
+            task.world.set(ext.component.world)
+            task.kotlinImports.set(ext.component.kotlinImports)
+            task.invocationProtocol.set(ext.manifest.invocationProtocol)
+            task.executionModel.set(ext.manifest.executionModel)
+            task.witBindgenVersion.set(ext.component.witBindgenVersion)
+            task.platform.convention(detectCurrentPlatform())
+            task.autoDownload.set(ext.component.autoDownload)
+            task.witBindgenExecutable.set(ext.component.witBindgenExecutable)
+            task.toolCacheDirectory.set(ext.component.toolCacheDirectory)
+            task.githubToken.set(ext.wasmtime.githubToken)
         }
-        task.outputDirectory.set(
-            ext.manifest.executionModel.zip(ext.manifest.invocationProtocol) { model, protocol ->
-                model == WasmlineExecutionModel.COMPONENT_MODEL &&
-                    protocol == WasmlineInvocationProtocol.WASMLINE_SERVICE
-            }.flatMap { isComponentService ->
-                if (isComponentService) {
-                    project.layout.buildDirectory.dir("generated/wasmline/component-service")
-                } else {
-                    ext.component.generatedSourcesDirectory
-                }
-            },
-        )
-        task.world.set(ext.component.world)
-        task.kotlinImports.set(ext.component.kotlinImports)
-        task.invocationProtocol.set(ext.manifest.invocationProtocol)
-        task.executionModel.set(ext.manifest.executionModel)
-        task.witBindgenVersion.set(ext.component.witBindgenVersion)
-        task.platform.convention(detectCurrentPlatform())
-        task.autoDownload.set(ext.component.autoDownload)
-        task.witBindgenExecutable.set(ext.component.witBindgenExecutable)
-        task.toolCacheDirectory.set(ext.component.toolCacheDirectory)
-        task.githubToken.set(ext.wasmtime.githubToken)
     }
 
     private fun configureHostBindings(
@@ -392,7 +407,10 @@ public class WasmlinePlugin private constructor(@Suppress("UNUSED_PARAMETER") ma
             sourceSet.kotlin.srcDir(task.flatMap { it.outputDirectory })
             project.tasks.matching { compilationTask ->
                 compilationTask.name.startsWith("compile", ignoreCase = true) &&
-                    compilationTask.name.contains(sourceSetName.removeSuffix("Main"), ignoreCase = true)
+                    (
+                        sourceSetName == "commonMain" ||
+                            compilationTask.name.contains(sourceSetName.removeSuffix("Main"), ignoreCase = true)
+                        )
             }.configureEach { it.dependsOn(task) }
         } else if (kotlinJvmExtension != null) {
             kotlinJvmExtension.sourceSets.getByName("main").kotlin.srcDir(task.flatMap { it.outputDirectory })
@@ -656,19 +674,16 @@ public class WasmlinePlugin private constructor(@Suppress("UNUSED_PARAMETER") ma
         task.privateKeyFile.set(manifestExt.privateKeyFile)
         task.publicKeyId.set(manifestExt.publicKeyId)
         task.metadata.set(manifestExt.metadata)
-        task.manifestToolClasspath.from(
-            project.provider {
-                generateSequence(project) { it.parent }
-                    .flatMap { it.buildscript.configurations.getByName("classpath").files.asSequence() }
-                    .distinct()
-                    .filterNot { file -> file.name.startsWith("construo-") }
-                    .toList()
-                    .sortedWith(
-                        compareBy<File> { file -> manifestToolClasspathPriority(file) }
-                            .thenBy(File::getName),
-                    )
-            },
-        )
+        val manifestClasspathFiles = generateSequence(project) { it.parent }
+            .flatMap { it.buildscript.configurations.getByName("classpath").files.asSequence() }
+            .distinct()
+            .filterNot { file -> file.name.startsWith("construo-") }
+            .toList()
+            .sortedWith(
+                compareBy<File>(::manifestToolClasspathPriority)
+                    .thenBy(File::getName),
+            )
+        task.manifestToolClasspath.from(manifestClasspathFiles)
 
         // Wasmtime configuration
         task.buildTimestamp.set(manifestExt.buildTimestamp)
@@ -681,6 +696,7 @@ public class WasmlinePlugin private constructor(@Suppress("UNUSED_PARAMETER") ma
     }
 
     private fun registerServerDeployTask(project: Project, ext: WasmlineExtension) {
+        val buildDir = project.layout.buildDirectory
         project.tasks.register("wasmlineServerDeploy", WasmlineServerDeployTask::class.java) { task ->
             task.port.set(ext.server.port)
             task.host.set(ext.server.host)
@@ -689,7 +705,9 @@ public class WasmlinePlugin private constructor(@Suppress("UNUSED_PARAMETER") ma
 
             task.serveDirectory.set(
                 ext.manifest.pluginId.zip(ext.manifest.version) { pluginId, version ->
-                    project.layout.buildDirectory.get().dir("wasmline/output/$pluginId-$version")
+                    "$pluginId-$version"
+                }.flatMap { folderName ->
+                    buildDir.dir("wasmline/output/$folderName")
                 },
             )
         }
@@ -697,80 +715,49 @@ public class WasmlinePlugin private constructor(@Suppress("UNUSED_PARAMETER") ma
 
     // ==================== Existing helpers ====================
 
-    private fun isWasmWasiCompilation(kotlinCompilation: KotlinCompilation<*>): Boolean =
-        kotlinCompilation.target.platformType == KotlinPlatformType.wasm &&
-            kotlinCompilation.defaultSourceSet.name == "wasmWasiMain"
-
-    private fun resolveGuestTransport(
-        compilation: KotlinCompilation<*>,
-        executionModel: WasmlineExecutionModel,
-        invocationProtocol: WasmlineInvocationProtocol,
-    ): String = when (executionModel) {
-        WasmlineExecutionModel.CORE_WASM -> when (invocationProtocol) {
-            WasmlineInvocationProtocol.WASMLINE_SERVICE -> "CORE"
-            WasmlineInvocationProtocol.RAW_EXPORT -> "NONE"
-            else -> throw GradleException("CORE_WASM cannot use invocation protocol $invocationProtocol.")
-        }
-
-        WasmlineExecutionModel.COMPONENT_MODEL -> when (invocationProtocol) {
-            WasmlineInvocationProtocol.COMPONENT_EXPORT -> "NONE"
-
-            WasmlineInvocationProtocol.WASMLINE_SERVICE ->
-                if (isWasmWasiCompilation(compilation)) "COMPONENT_SERVICE" else "NONE"
-
-            else -> throw GradleException("COMPONENT_MODEL cannot use invocation protocol $invocationProtocol.")
-        }
-    }
-
-    private fun manifestToolClasspathPriority(file: File): Int = when {
-        file.name.startsWith("kotlinx-serialization-core") -> 0
-        file.name.startsWith("kotlinx-serialization-json") -> 1
-        file.name.startsWith("kotlinx-serialization-protobuf") -> 2
-        file.name.startsWith("wasmline-gradle-plugin") -> 3
-        else -> 10
-    }
-
     private fun createGenerateKeyPairTasks(project: Project) {
-        project.tasks.register("generateWasmlineManifestKeyPairEd25519") { task ->
+        val keysDir = project.layout.buildDirectory.dir("wasmline/keys")
+        project.tasks.register("generateWasmlineManifestKeyPairEd25519", WasmlineGenerateKeyPairTask::class.java) { task ->
             task.group = "wasmline"
             task.description = "Generate an Ed25519 manifest signing key pair in build/wasmline/keys"
-            task.doLast {
-                generateKeyPair(project.layout.buildDirectory.dir("wasmline/keys").get().asFile)
-            }
+            task.keyDirectory.set(keysDir)
         }
     }
 
     private companion object {
         const val GUEST_TRANSPORT_OPTION = "guestTransport"
-        const val PRIVATE_KEY_FILE_NAME = "ed25519_private.key"
-        const val PUBLIC_KEY_FILE_NAME = "ed25519_public.key"
-        const val KEY_DIRECTORY_NOTICE = "Signing keys are written to the key directory; " +
-            "the private key is not printed so build logs cannot capture it."
-    }
 
-    /**
-     * Writes a fresh key pair to [keyDirectory] and reports only the public key.
-     *
-     * The private key never reaches the build log; it is written with owner-only
-     * permissions under [keyDirectory] and the path is reported instead.
-     */
-    private fun generateKeyPair(keyDirectory: File) {
-        val logger = LoggerFactory.getLogger(WasmlinePlugin::class.java)
-        keyDirectory.mkdirs()
-        val privateKeyFile = File(keyDirectory, PRIVATE_KEY_FILE_NAME)
-        val publicKeyFile = File(keyDirectory, PUBLIC_KEY_FILE_NAME)
-        check(!privateKeyFile.exists() && !publicKeyFile.exists()) {
-            "Refusing to overwrite existing signing keys in ${keyDirectory.absolutePath}. " +
-                "Remove both key files explicitly to rotate the signing identity."
+        fun isWasmWasiCompilation(kotlinCompilation: KotlinCompilation<*>): Boolean =
+            kotlinCompilation.target.platformType == KotlinPlatformType.wasm &&
+                kotlinCompilation.defaultSourceSet.name == "wasmWasiMain"
+
+        fun resolveGuestTransport(
+            isWasmWasi: Boolean,
+            executionModel: WasmlineExecutionModel,
+            invocationProtocol: WasmlineInvocationProtocol,
+        ): String = when (executionModel) {
+            WasmlineExecutionModel.CORE_WASM -> when (invocationProtocol) {
+                WasmlineInvocationProtocol.WASMLINE_SERVICE -> "CORE"
+                WasmlineInvocationProtocol.RAW_EXPORT -> "NONE"
+                else -> throw GradleException("CORE_WASM cannot use invocation protocol $invocationProtocol.")
+            }
+
+            WasmlineExecutionModel.COMPONENT_MODEL -> when (invocationProtocol) {
+                WasmlineInvocationProtocol.COMPONENT_EXPORT -> "NONE"
+
+                WasmlineInvocationProtocol.WASMLINE_SERVICE ->
+                    if (isWasmWasi) "COMPONENT_SERVICE" else "NONE"
+
+                else -> throw GradleException("COMPONENT_MODEL cannot use invocation protocol $invocationProtocol.")
+            }
         }
-        val keyPair = ManifestKeyGenerator.generate()
-        PersistentKeyFiles.writePrivateKey(privateKeyFile, keyPair.privateKeyHex)
-        publicKeyFile.writeText(keyPair.publicKeyHex)
-        logger.warn("---------------- ----------------------------------------------------------------")
-        logger.warn("    ALGORITHM: Ed25519")
-        logger.warn("    PUBLIC KEY: ${keyPair.publicKeyHex}")
-        logger.warn("    PRIVATE KEY FILE: ${privateKeyFile.absolutePath}")
-        logger.warn("    $KEY_DIRECTORY_NOTICE")
-        logger.warn("---------------- ----------------------------------------------------------------")
+
+        fun manifestToolClasspathPriority(file: File): Int = when {
+            file.name.startsWith("kotlinx-serialization-core") -> 0
+            file.name.startsWith("kotlinx-serialization-json") -> 1
+            file.name.startsWith("kotlinx-serialization-protobuf") -> 2
+            file.name.startsWith("wasmline-gradle-plugin") -> 3
+            else -> 10
+        }
     }
 }

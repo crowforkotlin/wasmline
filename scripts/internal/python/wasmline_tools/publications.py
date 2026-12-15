@@ -144,7 +144,7 @@ def verify_publications(repository: Path, version: str, require_apple: bool = Fa
                     _require(bool(content), f"{module}: empty artifact {artifact_path.name}")
                     if "size" in artifact:
                         _require(len(content) == artifact["size"], f"{module}: incorrect artifact size")
-                    for algorithm in ("sha256", "sha512"):
+                    for algorithm in ("sha512", "sha256", "sha1", "md5"):
                         if algorithm in artifact:
                             _require(
                                 hashlib.new(algorithm, content).hexdigest() == artifact[algorithm],

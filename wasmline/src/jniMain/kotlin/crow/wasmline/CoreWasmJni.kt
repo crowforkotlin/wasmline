@@ -133,7 +133,7 @@ private class JniCoreWasmSession(
         arguments: List<RawValue>,
         resultTypes: List<RawValueType>,
     ): WasmlineCallResult<List<RawValue>> {
-        if (closed) return coreFailure(WasmlineErrorCode.SESSION_CLOSED, "Native Core Wasm session is closed.")
+        if (lock.withLock { closed }) return coreFailure(WasmlineErrorCode.SESSION_CLOSED, "Native Core Wasm session is closed.")
         val encodedArguments = when (val encoded = WasmlineTypedInvocationCodec.encodeRawArguments(arguments)) {
             is WasmlineCallResult.Failure -> return encoded
             is WasmlineCallResult.Success -> encoded.value
