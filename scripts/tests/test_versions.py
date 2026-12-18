@@ -105,35 +105,6 @@ class FixedAotMetadataResolver:
         )
 
 
-def native_library_version_example(version: str) -> str:
-    """Representative coordinates, Maven paths, and platform artifact names."""
-    coordinates = tuple(
-        f'implementation("io.github.crowforkotlin:{module}:{version}")'
-        for module in ("wasmline", "wasmline-loader", "wasmline-engine-pulley", "wasmline-engine-cranelift")
-    )
-    artifacts = tuple(
-        f"wasmline-engine-pulley-jvm-{version}{suffix}"
-        for suffix in (
-            ".jar",
-            ".module",
-            "-linux-x86_64.jar",
-            "-linux-aarch64.jar",
-            "-darwin-aarch64.jar",
-            "-darwin-x86_64.jar",
-            "-windows-x86_64.jar",
-            "-linux-x86_64",
-        )
-    )
-    return "\n".join(
-        (
-            *coordinates,
-            *artifacts,
-            f"~/.m2/repository/io/github/crowforkotlin/wasmline-engine-pulley-jvm/{version}/",
-            f'"version": "{version}"',
-        )
-    )
-
-
 class SyncVersionTest(unittest.TestCase):
     """Checks that the manifest and all managed version targets stay aligned."""
 
@@ -211,7 +182,7 @@ class SyncVersionTest(unittest.TestCase):
         )
 
     def test_rules_render_all_project_versions(self) -> None:
-        """Synthetic values must reach project, sample, CLI, and docs targets."""
+        """Synthetic values must reach project, sample, and CLI targets."""
         versions = {
             "wasmline_version": "9.8.7",
             "sample_plugin_version": "6.5.4",
@@ -242,14 +213,6 @@ class SyncVersionTest(unittest.TestCase):
             "gradle/gradle-daemon-jvm.properties",
             "samples/multiplatform-app/plugins/kotlin-service/build.gradle.kts",
             "gradle/libs.versions.toml",
-            "fumadocs/content/docs/installation.mdx",
-            "fumadocs/content/docs/installation.zh.mdx",
-            "fumadocs/content/docs/(reference)/(repository-development)/building-from-source.mdx",
-            "fumadocs/content/docs/(reference)/(repository-development)/building-from-source.zh.mdx",
-            "fumadocs/content/docs/(reference)/(repository-development)/(runtime)/architecture.mdx",
-            "fumadocs/content/docs/(reference)/(repository-development)/(runtime)/architecture.zh.mdx",
-            "fumadocs/content/docs/(reference)/(repository-development)/(plugin)/component-service.mdx",
-            "fumadocs/content/docs/(reference)/(repository-development)/(plugin)/component-service.zh.mdx",
             "samples/multiplatform-app/run-ios.sh",
             "wasmline-build-logic/app/src/main/kotlin/wasmline.engine.gradle.kts",
             ".github/workflows/release.yml",
@@ -385,40 +348,6 @@ class SyncVersionTest(unittest.TestCase):
             'version = "6.5.4"',
             rendered["samples/multiplatform-app/plugins/kotlin-service/build.gradle.kts"],
         )
-        self.assertIn(
-            "wasmline-engine-pulley-jvm-9.8.7.jar",
-            rendered["docs/native-library-loading.md"],
-        )
-
-    def test_native_library_versions_preserve_artifacts_across_repeated_syncs(self) -> None:
-        """Alpha/beta replacements retain classifiers and remain unchanged on a second sync."""
-        spec = next(spec for spec in file_specs() if spec.path == "docs/native-library-loading.md")
-        for previous in ("12.3.4", "12.3.4-alpha5", "12.3.4-beta1"):
-            for target in ("9.8.7-alpha5", "9.8.7-beta2", "9.8.7"):
-                with self.subTest(previous=previous, target=target):
-                    versions = {"wasmline_version": target}
-                    once = apply_rules(native_library_version_example(previous), spec, versions)
-                    twice = apply_rules(once, spec, versions)
-                    self.assertEqual(native_library_version_example(target), once)
-                    self.assertEqual(once, twice)
-
-    def test_native_library_versions_recover_repeated_prerelease_suffixes(self) -> None:
-        """The next sync removes suffixes accumulated by the previous numeric-only rule."""
-        spec = next(spec for spec in file_specs() if spec.path == "docs/native-library-loading.md")
-        for previous in (
-            "12.3.4-beta1-beta1",
-            "12.3.4-beta1-beta1-beta1",
-            "12.3.4-alpha5-alpha5",
-            "12.3.4-alpha5-beta1",
-        ):
-            for target in ("9.8.7-beta2", "9.8.7"):
-                with self.subTest(previous=previous, target=target):
-                    rendered = apply_rules(
-                        native_library_version_example(previous),
-                        spec,
-                        {"wasmline_version": target},
-                    )
-                    self.assertEqual(native_library_version_example(target), rendered)
 
     def test_toolchain_versions_update_external_component_tooling(self) -> None:
         """Toolchain versions must reach external build checks and guidance."""
@@ -760,7 +689,7 @@ class SyncVersionTest(unittest.TestCase):
         """Fork release metadata maps five full archives to verified executables."""
         distribution = "49.0.0.1"
         tag = f"v{distribution}"
-        checksum_url = f"https://github.com/crowforkotlin/wasmtime/releases/download/{tag}/SHA256SUMS"
+        checksum_url = f"https://github.com/wasm-dev/wasmtime/releases/download/{tag}/SHA256SUMS"
         response_bytes: dict[str, bytes] = {}
         executable_bytes: dict[str, bytes] = {}
         archive_bytes: dict[str, bytes] = {}
@@ -790,7 +719,7 @@ class SyncVersionTest(unittest.TestCase):
                 extension = "tar.gz"
             archive_name = f"{asset_id}.{extension}"
             download_url = (
-                f"https://github.com/crowforkotlin/wasmtime/releases/download/{tag}/{archive_name}"
+                f"https://github.com/wasm-dev/wasmtime/releases/download/{tag}/{archive_name}"
             )
             content = buffer.getvalue()
             executable_bytes[build_host] = executable
@@ -859,7 +788,7 @@ class SyncVersionTest(unittest.TestCase):
             self.assertEqual("Bearer test-token", api_request.get_header("Authorization"))
 
             resolver._open(
-                "https://github.com/crowforkotlin/wasmtime/releases/download/"
+                "https://github.com/wasm-dev/wasmtime/releases/download/"
                 "v49.0.0.1/wasmtime-v49.0.0.1-x86_64-linux.tar.gz"
             )
             asset_request = opener.open.call_args.args[0]

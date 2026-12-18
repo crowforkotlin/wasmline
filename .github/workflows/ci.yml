@@ -4,10 +4,10 @@ name: CI
 on:
   push:
     branches: ["main"]
-    paths-ignore: ["fumadocs/**", "*.md", ".agents/**"]
+    paths-ignore: ["*.md", ".agents/**"]
   pull_request:
     branches: ["main"]
-    paths-ignore: ["fumadocs/**", "*.md", ".agents/**"]
+    paths-ignore: ["*.md", ".agents/**"]
   workflow_dispatch:
 
 permissions:

@@ -118,90 +118,6 @@ def file_specs() -> tuple[FileSpec, ...]:
         ),
     )
 
-    building_from_source_en = (
-        Rule(
-            r"\*\*[0-9]+\*\*(?= \(\[JBR [0-9]+\])",
-            lambda v: f"**{v['jbr_version']}**",
-        ),
-        Rule(r"JBR [0-9]+", lambda v: f"JBR {v['jbr_version']}"),
-        Rule(
-            r"\*\*[0-9A-Za-z.\-]+\*\* minimum",
-            lambda v: f"**{v['kotlin_min_version']}** minimum",
-        ),
-        Rule(r"AGP [0-9]+\.[0-9]+\.[0-9]+", lambda v: f"AGP {v['agp_version']}"),
-        Rule(
-            r"(\| Zig \| )\*\*[0-9.]+\*\*",
-            lambda v: rf"\1**{v['zig_version']}**",
-        ),
-        Rule(r"Zig [0-9]+\.[0-9]+\.[0-9]+", lambda v: f"Zig {v['zig_version']}"),
-    )
-    building_from_source_zh = (
-        Rule(
-            r"\*\*[0-9]+\*\*(?=（Compose Desktop 必须使用 \[JBR [0-9]+\])",
-            lambda v: f"**{v['jbr_version']}**",
-        ),
-        Rule(r"JBR [0-9]+", lambda v: f"JBR {v['jbr_version']}"),
-        Rule(
-            r"最低 \*\*[0-9A-Za-z.\-]+\*\*",
-            lambda v: f"最低 **{v['kotlin_min_version']}**",
-        ),
-        Rule(r"AGP [0-9]+\.[0-9]+\.[0-9]+", lambda v: f"AGP {v['agp_version']}"),
-        Rule(
-            r"(\| Zig \| )\*\*[0-9.]+\*\*",
-            lambda v: rf"\1**{v['zig_version']}**",
-        ),
-        Rule(r"Zig [0-9]+\.[0-9]+\.[0-9]+", lambda v: f"Zig {v['zig_version']}"),
-    )
-
-    installation_en = (
-        Rule(r"JBR \*\*[0-9]+\*\*", lambda v: f"JBR **{v['jbr_version']}**"),
-        Rule(
-            r"Kotlin \*\*[0-9A-Za-z.\-]+\*\* or later",
-            lambda v: f"Kotlin **{v['kotlin_min_version']}** or later",
-        ),
-        Rule(
-            r"minimum required Kotlin version is \*\*[0-9A-Za-z.\-]+\*\*",
-            lambda v: f"minimum required Kotlin version is **{v['kotlin_min_version']}**",
-        ),
-        Rule(
-            r'(?m)(id\("io\.github\.crowforkotlin\.wasmline"\) version ")[0-9A-Za-z.\-]+(")',
-            lambda v: rf"\g<1>{v['wasmline_version']}\g<2>",
-        ),
-        Rule(
-            r"(io\.github\.crowforkotlin:[A-Za-z0-9_.-]+:)[0-9A-Za-z.\-]+",
-            lambda v: rf"\g<1>{v['wasmline_version']}",
-            min_count=0,
-        ),
-        Rule(
-            r'(?m)^(val wasmlineVersion = ")[0-9A-Za-z.\-]+(")$',
-            lambda v: rf"\g<1>{v['wasmline_version']}\g<2>",
-        ),
-    )
-    installation_zh = (
-        Rule(r"JBR \*\*[0-9]+\*\*", lambda v: f"JBR **{v['jbr_version']}**"),
-        Rule(
-            r"Kotlin \*\*[0-9A-Za-z.\-]+\*\* 或更高版本",
-            lambda v: f"Kotlin **{v['kotlin_min_version']}** 或更高版本",
-        ),
-        Rule(
-            r"最低需要 \*\*Kotlin [0-9A-Za-z.\-]+\*\* 版本",
-            lambda v: f"最低需要 **Kotlin {v['kotlin_min_version']}** 版本",
-        ),
-        Rule(
-            r'(?m)(id\("io\.github\.crowforkotlin\.wasmline"\) version ")[0-9A-Za-z.\-]+(")',
-            lambda v: rf"\g<1>{v['wasmline_version']}\g<2>",
-        ),
-        Rule(
-            r"(io\.github\.crowforkotlin:[A-Za-z0-9_.-]+:)[0-9A-Za-z.\-]+",
-            lambda v: rf"\g<1>{v['wasmline_version']}",
-            min_count=0,
-        ),
-        Rule(
-            r'(?m)^(val wasmlineVersion = ")[0-9A-Za-z.\-]+(")$',
-            lambda v: rf"\g<1>{v['wasmline_version']}\g<2>",
-        ),
-    )
-
     component_fixture_build_rules = (
         Rule(
             rf'(WIT_BINDGEN_VERSION="){SEMANTIC_VERSION_TOKEN_PATTERN}(")',
@@ -214,33 +130,6 @@ def file_specs() -> tuple[FileSpec, ...]:
         Rule(
             rf'(ADAPTER_VERSION="){SEMANTIC_VERSION_TOKEN_PATTERN}(")',
             lambda v: rf'\g<1>{v["wasmtime_version"]}\g<2>',
-        ),
-    )
-
-    architecture_rules = (
-        Rule(r"Zig [0-9]+\.[0-9]+\.[0-9]+", lambda v: f"Zig {v['zig_version']}", min_count=0),
-        Rule(
-            r"wasmtime C-API\s+v[0-9]+\.[0-9]+\.[0-9]+",
-            lambda v: f"wasmtime C-API  v{v['wasmtime_version']}",
-            min_count=0,
-        ),
-    )
-
-    version_sync_docs_rules = (
-        Rule(
-            r"(--set wasmtime_version=)[0-9]+\.[0-9]+\.[0-9]+",
-            lambda v: rf"\g<1>{v['wasmtime_version']}",
-            min_count=0,
-        ),
-        Rule(
-            r"(--set wasmtime_release_version=)[0-9]+(?:\.[0-9]+){3}",
-            lambda v: rf"\g<1>{v['wasmtime_release_version']}",
-            min_count=0,
-        ),
-        Rule(
-            r"(--set wasmline_version=)[0-9A-Za-z.\-]+",
-            lambda v: rf"\g<1>{v['wasmline_version']}",
-            min_count=0,
         ),
     )
 
@@ -491,44 +380,8 @@ def file_specs() -> tuple[FileSpec, ...]:
                 ),
             ),
         ),
-        FileSpec(
-            "docs/ir/box-ir.md",
-            badge_rules(),
-        ),
         FileSpec("README.md", readme_en),
         FileSpec("README_zh.md", readme_zh),
-        FileSpec(
-            "fumadocs/content/docs/(reference)/(repository-development)/building-from-source.mdx",
-            building_from_source_en,
-        ),
-        FileSpec(
-            "fumadocs/content/docs/(reference)/(repository-development)/building-from-source.zh.mdx",
-            building_from_source_zh,
-        ),
-        FileSpec("fumadocs/content/docs/installation.mdx", installation_en),
-        FileSpec("fumadocs/content/docs/installation.zh.mdx", installation_zh),
-        FileSpec("fumadocs/content/docs/(reference)/(repository-development)/(runtime)/architecture.mdx", architecture_rules),
-        FileSpec("fumadocs/content/docs/(reference)/(repository-development)/(runtime)/architecture.zh.mdx", architecture_rules),
-        FileSpec(
-            "fumadocs/content/docs/(reference)/(repository-development)/testing.mdx",
-            version_sync_docs_rules,
-        ),
-        FileSpec(
-            "fumadocs/content/docs/(reference)/(repository-development)/testing.zh.mdx",
-            version_sync_docs_rules,
-        ),
-        FileSpec(
-            "docs/native-library-loading.md",
-            (
-                # Repeated suffixes repair documents written by the old partial-version rule.
-                Rule(
-                    r"(?<![0-9.])[0-9]+\.[0-9]+\.[0-9]+"
-                    r"(?:-(?:alpha|beta)[1-9][0-9]*)*(?![0-9])",
-                    lambda v: v["wasmline_version"],
-                    min_count=0,
-                ),
-            ),
-        ),
         FileSpec(
             ".github/workflows/ci.yml",
             (
@@ -574,24 +427,6 @@ def file_specs() -> tuple[FileSpec, ...]:
                 Rule(
                     r'(?m)^        versionName = "[0-9A-Za-z.\-]+"',
                     lambda v: f'        versionName = "{v["wasmline_version"]}-release"',
-                ),
-            ),
-        ),
-        FileSpec(
-            "docs/zig-build.md",
-            (
-                Rule(
-                    r"Zig Version : [0-9]+\.[0-9]+\.[0-9]+",
-                    lambda v: f"Zig Version : {v['zig_version']}",
-                ),
-            ),
-        ),
-        FileSpec(
-            "docs/design-mind.md",
-            (
-                Rule(
-                    r"Zig [0-9]+\.[0-9]+\.[0-9]+",
-                    lambda v: f"Zig {v['zig_version']}",
                 ),
             ),
         ),
@@ -748,32 +583,6 @@ def file_specs() -> tuple[FileSpec, ...]:
                 Rule(
                     rf'(`wasm-tools` ){SEMANTIC_VERSION_TOKEN_PATTERN}',
                     lambda v: rf'\g<1>{v["wasm_tools_version"]}',
-                ),
-            ),
-        ),
-        FileSpec(
-            "fumadocs/content/docs/(reference)/(repository-development)/(plugin)/component-service.mdx",
-            (
-                Rule(
-                    rf'(`wit-bindgen ){SEMANTIC_VERSION_TOKEN_PATTERN}'
-                    rf'(` and `wasm-tools ){SEMANTIC_VERSION_TOKEN_PATTERN}(`)',
-                    lambda v: (
-                        rf'\g<1>{v["wit_bindgen_version"]}'
-                        rf'\g<2>{v["wasm_tools_version"]}\g<3>'
-                    ),
-                ),
-            ),
-        ),
-        FileSpec(
-            "fumadocs/content/docs/(reference)/(repository-development)/(plugin)/component-service.zh.mdx",
-            (
-                Rule(
-                    rf'(`wit-bindgen ){SEMANTIC_VERSION_TOKEN_PATTERN}'
-                    rf'(` 或非 `wasm-tools ){SEMANTIC_VERSION_TOKEN_PATTERN}(`)',
-                    lambda v: (
-                        rf'\g<1>{v["wit_bindgen_version"]}'
-                        rf'\g<2>{v["wasm_tools_version"]}\g<3>'
-                    ),
                 ),
             ),
         ),

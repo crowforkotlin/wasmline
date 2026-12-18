@@ -42,7 +42,7 @@ The root `aot-compatibility.json` is edited by maintainers when a release range
 or generation changes. The synchronizer never overwrites that source file.
 
 When an appended generation names a fork distribution that is not present in
-the detailed lock, `aot sync` resolves the exact `crowforkotlin/wasmtime`
+the detailed lock, `aot sync` resolves the exact `wasm-dev/wasmtime`
 release and tag revision. It verifies `SHA256SUMS`, downloads the five full CLI
 archives concurrently, verifies each archive, hashes the contained executable,
 and then writes the new immutable profile, asset, and build-host bindings. The
@@ -227,7 +227,7 @@ at most one check.
 The task compares the local selection with the latest stable release catalog at:
 
 ```text
-https://github.com/crowforkotlin/wasmline/releases/latest/download/aot-compatibility.json
+https://github.com/wasm-dev/wasmline/releases/latest/download/aot-compatibility.json
 ```
 
 The remote file is advisory only. It cannot select profiles, download compilers,

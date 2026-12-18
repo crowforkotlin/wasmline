@@ -58,11 +58,11 @@ allprojects {
             pluginsConfiguration.withType(DokkaHtmlPluginParameters::class.java).configureEach {
                 customStyleSheets.from(rootProject.file("dokka/wasmline.css"))
                 customAssets.from(
-                    rootProject.file("fumadocs/assets/fonts/ChillRoundM-SemiBold.woff2"),
-                    rootProject.file("fumadocs/assets/fonts/OFL.txt"),
+                    rootProject.file("dokka/fonts/ChillRoundM-SemiBold.woff2"),
+                    rootProject.file("dokka/fonts/OFL.txt"),
                 )
                 footerMessage.set("Wasmline API documentation")
-                homepageLink.set("https://github.com/crowforkotlin/wasmline")
+                homepageLink.set("https://github.com/wasm-dev/wasmline")
             }
         }
     }
@@ -90,7 +90,7 @@ allprojects {
                         "AOT execution and signed plugin packages.",
                 )
                 name.set(project.name)
-                url.set("https://github.com/crowforkotlin/wasmline/")
+                url.set("https://github.com/wasm-dev/wasmline/")
                 licenses {
                     license {
                         name.set("The Apache Software License, Version 2.0")
@@ -106,9 +106,9 @@ allprojects {
                     }
                 }
                 scm {
-                    url.set("https://github.com/crowforkotlin/wasmline/")
-                    connection.set("scm:git:https://github.com/crowforkotlin/wasmline.git")
-                    developerConnection.set("scm:git:ssh://git@github.com:crowforkotlin/wasmline.git")
+                    url.set("https://github.com/wasm-dev/wasmline/")
+                    connection.set("scm:git:https://github.com/wasm-dev/wasmline.git")
+                    developerConnection.set("scm:git:ssh://git@github.com:wasm-dev/wasmline.git")
                 }
             }
         }

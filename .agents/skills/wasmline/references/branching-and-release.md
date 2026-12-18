@@ -145,7 +145,7 @@ The Linux job verifies native AOT, JVM tests, and dynamic plugin tests, then tra
 
 Keep release changes in `CHANGELOG.md` under `Unreleased`. The release notes
 generator includes that section with the Wasmtime distribution and AOT metadata.
-See the [Releasing guide](<../../../../fumadocs/content/docs/(reference)/(repository-development)/releasing.mdx>)
+See the [Releasing guide](<https://github.com/wasm-dev/wasmline-docs/blob/main/fumadocs/content/docs/(reference)/(repository-development)/releasing.mdx>)
 for prerequisites, Maven secrets, and consumer verification.
 
 ## Change Scenarios

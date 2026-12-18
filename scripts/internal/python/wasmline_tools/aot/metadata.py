@@ -21,7 +21,7 @@ from urllib.request import ProxyHandler, Request
 from ..support.http import origin_scoped_opener
 
 
-WASMTIME_REPOSITORY = "crowforkotlin/wasmtime"
+WASMTIME_REPOSITORY = "wasm-dev/wasmtime"
 WASMTIME_API_ROOT = f"https://api.github.com/repos/{WASMTIME_REPOSITORY}"
 AOT_COMPILER_BUILD_HOSTS = (
     "aarch64-linux",

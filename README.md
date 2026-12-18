@@ -1,7 +1,7 @@
 <div align="center">
 
 <!-- Logo asset: replace src with actual path -->
-<!-- <img src="fumadocs/public/images/logo.png" alt="wasmline" width="96" /> -->
+<!-- <img src="https://raw.githubusercontent.com/wasm-dev/wasmline-docs/main/fumadocs/public/images/logo.png" alt="wasmline" width="96" /> -->
 
 # wasmline
 
@@ -11,10 +11,10 @@
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.4.0-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![wasmtime](https://img.shields.io/badge/wasmtime-50.0.1-5C9BD6?style=flat-square)](https://wasmtime.dev)
 [![AGP](https://img.shields.io/badge/AGP-9.3.0-3DDC84?style=flat-square&logo=android&logoColor=white)](https://developer.android.com/build/releases/gradle-plugin)
-[![Platform](https://img.shields.io/badge/platform-Android%20%7C%20iOS%20%7C%20macOS%20%7C%20Linux%20%7C%20Windows%20%7C%20Web-555555?style=flat-square)](https://wuya.click/wasmline)
+[![Platform](https://img.shields.io/badge/platform-Android%20%7C%20iOS%20%7C%20macOS%20%7C%20Linux%20%7C%20Windows%20%7C%20Web-555555?style=flat-square)](https://wasm-dev.github.io/wasmline-docs/)
 [![WebAssembly](https://img.shields.io/badge/WebAssembly-WASI-654FF0?style=flat-square&logo=webassembly&logoColor=white)](https://wasi.dev)
 
-[中文文档](README_zh.md) · [English](README.md) · [Documentation](https://wuya.click/wasmline)
+[中文文档](README_zh.md) · [English](README.md) · [Documentation](https://wasm-dev.github.io/wasmline-docs/)
 
 </div>
 
@@ -29,11 +29,11 @@ Wasmline is a Kotlin Multiplatform library for loading and calling WASI-complian
   </tr>
   <tr>
     <td align="center">
-      <img src="fumadocs/public/images/wasmline_mac_apps.png" alt="macOS sample apps" width="100%" />
+      <img src="https://raw.githubusercontent.com/wasm-dev/wasmline-docs/main/fumadocs/public/images/wasmline_mac_apps.png" alt="macOS sample apps" width="100%" />
       <br><em>Desktop · iOS · Android · Terminal · Web (Wasm)</em>
     </td>
     <td align="center">
-      <img src="fumadocs/public/images/wasmline_archlinux_apps.png" alt="Arch Linux sample apps" width="100%" />
+      <img src="https://raw.githubusercontent.com/wasm-dev/wasmline-docs/main/fumadocs/public/images/wasmline_archlinux_apps.png" alt="Arch Linux sample apps" width="100%" />
       <br><em>Desktop · Android · Terminal · Web (JS)</em>
     </td>
   </tr>
@@ -43,11 +43,11 @@ Wasmline is a Kotlin Multiplatform library for loading and calling WASI-complian
   </tr>
   <tr>
     <td align="center">
-      <img src="fumadocs/public/images/wasmline_mac_temrinal.png" alt="macOS build terminals" width="100%" />
+      <img src="https://raw.githubusercontent.com/wasm-dev/wasmline-docs/main/fumadocs/public/images/wasmline_mac_temrinal.png" alt="macOS build terminals" width="100%" />
       <br><em>Build commands: Desktop · iOS · Android · Web (Wasm)</em>
     </td>
     <td align="center">
-      <img src="fumadocs/public/images/wasmline_archlinux_temrinals.png" alt="Arch Linux build terminals" width="100%" />
+      <img src="https://raw.githubusercontent.com/wasm-dev/wasmline-docs/main/fumadocs/public/images/wasmline_archlinux_temrinals.png" alt="Arch Linux build terminals" width="100%" />
       <br><em>Build commands: Desktop · Android · Web (JS)</em>
     </td>
   </tr>
@@ -160,7 +160,7 @@ wasmline {
 
 Selection rules, the packaged catalog fields, and the compatibility check are
 documented in
-[Wasmtime Download and AOT](<fumadocs/content/docs/(reference)/(repository-development)/(plugin)/wasmtime-download.mdx>).
+[Wasmtime Download and AOT](https://wasm-dev.github.io/wasmline-docs/en/docs/wasmtime-download).
 
 The package stores artifacts by SHA-256 and keeps one manifest for every
 selected generation:
@@ -192,7 +192,7 @@ binary from WIT through the Gradle plugin or the CLI; `wasmline-plugin-core` is
 an internal module embedded in both tools, not a published artifact. The loader
 itself does not run those tools. `contractMetadata` describes the
 call contract when needed; it is not a WIT compiler input. See the
-[Component Service Protocol](<fumadocs/content/docs/(reference)/(repository-development)/(plugin)/component-service.mdx>).
+[Component Service Protocol](https://wasm-dev.github.io/wasmline-docs/en/docs/component-service).
 
 The browser runtime supports both Core Service and Core Raw Export paths. Web
 uses raw `.wasm`, `WebAssembly.Module`/`WebAssembly.Instance`, synchronous
@@ -304,7 +304,7 @@ dependencies {
 Kotlin Multiplatform source sets should use one shared version variable for all
 Wasmline coordinates; engine modules are not versioned independently.
 
-See [Installation](fumadocs/content/docs/installation.mdx) for the full module
+See [Installation](https://wasm-dev.github.io/wasmline-docs/en/docs/installation) for the full module
 table and per-platform setup.
 
 ## Commands
@@ -364,14 +364,14 @@ project it builds:
 
 `./scripts/release.sh expected-tag` prints the tag for the current manifest.
 Publication runs only for a release tag; pushing to `main` never publishes.
-See [Releasing](<fumadocs/content/docs/(reference)/(repository-development)/releasing.mdx>)
+See [Releasing](https://wasm-dev.github.io/wasmline-docs/en/docs/releasing)
 for the tag format, publication checks, credentials, and artifact verification,
-and [Gradle plugin task reference](<fumadocs/content/docs/(reference)/(repository-development)/(plugin)/gradle-plugin.mdx>)
+and [Gradle plugin task reference](https://wasm-dev.github.io/wasmline-docs/en/docs/gradle-plugin)
 for the complete task set.
 
 ## Architecture Diagram
 
-![Wasmline Architecture Diagram](fumadocs/public/images/wasmline_mind_en.png)
+![Wasmline Architecture Diagram](https://raw.githubusercontent.com/wasm-dev/wasmline-docs/main/fumadocs/public/images/wasmline_mind_en.png)
 
 ## License
 

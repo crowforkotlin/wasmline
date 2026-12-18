@@ -120,7 +120,7 @@
       "assetId": "wasmtime-v50.0.1.1-x86_64-windows",
       "archiveName": "wasmtime-v50.0.1.1-x86_64-windows.zip",
       "downloadUrls": [
-        "https://github.com/crowforkotlin/wasmtime/releases/download/v50.0.1.1/wasmtime-v50.0.1.1-x86_64-windows.zip"
+        "https://github.com/wasm-dev/wasmtime/releases/download/v50.0.1.1/wasmtime-v50.0.1.1-x86_64-windows.zip"
       ],
       "archiveSha256": "032c8135050f6b44cc23852b49b6871c73fc1e9a66d473bb46fe3577b37a4a92",
       "archiveSize": 20183057,
@@ -134,7 +134,7 @@
       "assetId": "wasmtime-v50.0.1.1-aarch64-linux",
       "archiveName": "wasmtime-v50.0.1.1-aarch64-linux.tar.gz",
       "downloadUrls": [
-        "https://github.com/crowforkotlin/wasmtime/releases/download/v50.0.1.1/wasmtime-v50.0.1.1-aarch64-linux.tar.gz"
+        "https://github.com/wasm-dev/wasmtime/releases/download/v50.0.1.1/wasmtime-v50.0.1.1-aarch64-linux.tar.gz"
       ],
       "archiveSha256": "2a973f8ab064e68395791918331e345b6104dbe1b95c292b6efaba10bee63bcf",
       "archiveSize": 17118428,
@@ -148,7 +148,7 @@
       "assetId": "wasmtime-v50.0.1.1-x86_64-linux",
       "archiveName": "wasmtime-v50.0.1.1-x86_64-linux.tar.gz",
       "downloadUrls": [
-        "https://github.com/crowforkotlin/wasmtime/releases/download/v50.0.1.1/wasmtime-v50.0.1.1-x86_64-linux.tar.gz"
+        "https://github.com/wasm-dev/wasmtime/releases/download/v50.0.1.1/wasmtime-v50.0.1.1-x86_64-linux.tar.gz"
       ],
       "archiveSha256": "2f6d2a592516886c993f8f3e7863457ebbd1d084dc7700d5bc57706d65d32ace",
       "archiveSize": 15807457,
@@ -162,7 +162,7 @@
       "assetId": "wasmtime-v50.0.1.1-aarch64-macos",
       "archiveName": "wasmtime-v50.0.1.1-aarch64-macos.tar.gz",
       "downloadUrls": [
-        "https://github.com/crowforkotlin/wasmtime/releases/download/v50.0.1.1/wasmtime-v50.0.1.1-aarch64-macos.tar.gz"
+        "https://github.com/wasm-dev/wasmtime/releases/download/v50.0.1.1/wasmtime-v50.0.1.1-aarch64-macos.tar.gz"
       ],
       "archiveSha256": "39a8475869f9a37bf61494e7aa3eba8df145aa08badfa7c7db68cf6ce7a8ee9c",
       "archiveSize": 13720519,
@@ -176,7 +176,7 @@
       "assetId": "wasmtime-v50.0.1.1-x86_64-macos",
       "archiveName": "wasmtime-v50.0.1.1-x86_64-macos.tar.gz",
       "downloadUrls": [
-        "https://github.com/crowforkotlin/wasmtime/releases/download/v50.0.1.1/wasmtime-v50.0.1.1-x86_64-macos.tar.gz"
+        "https://github.com/wasm-dev/wasmtime/releases/download/v50.0.1.1/wasmtime-v50.0.1.1-x86_64-macos.tar.gz"
       ],
       "archiveSha256": "904742ec8d27b4e379d37c5d87029c7cd6e5c9fd95b9cc7a9ab9d99b6ae7bdad",
       "archiveSize": 14865996,

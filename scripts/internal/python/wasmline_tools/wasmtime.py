@@ -25,7 +25,7 @@ from .support.http import origin_scoped_opener
 from .targets import ENGINES, Target, load_targets, target_by_id
 
 
-REPOSITORY = "crowforkotlin/wasmtime"
+REPOSITORY = "wasm-dev/wasmtime"
 API_ROOT = f"https://api.github.com/repos/{REPOSITORY}"
 
 

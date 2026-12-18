@@ -1,9 +1,0 @@
-{
-  "title": "Plugin",
-  "pages": [
-    "component-service",
-    "gradle-plugin",
-    "cli",
-    "wasmtime-download"
-  ]
-}

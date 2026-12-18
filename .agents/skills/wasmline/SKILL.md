@@ -47,11 +47,11 @@ Read only the documents required by the current task.
 | [`version-sync.md`](./references/version-sync.md) | Version changes or additions of duplicated version references |
 | [`branching-and-release.md`](./references/branching-and-release.md) | Branches, tags, Maven publication, releases, or hotfixes |
 | [`aot-compatibility.md`](./references/aot-compatibility.md) | AOT generation catalogs, `generations` DSL, compatibility checks, or release assets |
-| [AOT Catalog and Versions](<../../../fumadocs/content/docs/(reference)/(repository-development)/aot-and-versioning.mdx>) | `versions.json` versus `aot-compatibility.json`, profile IDs, `changedBackends`, `aot sync` versus `--rebuild`, or generated identity files |
+| [AOT Catalog and Versions](<https://github.com/wasm-dev/wasmline-docs/blob/main/fumadocs/content/docs/(reference)/(repository-development)/aot-and-versioning.mdx>) | `versions.json` versus `aot-compatibility.json`, profile IDs, `changedBackends`, `aot sync` versus `--rebuild`, or generated identity files |
 | [`web-bindings-guide.md`](./references/web-bindings-guide.md) | `webMain`, `jsMain`, `wasmJsMain`, browser loading, or Web tests |
-| [Technical Mind Map](../../../docs/design-mind.md) | Runtime architecture, execution models, invocation protocols, Component Model, or IR flow |
-| [Component Service Guide](<../../../fumadocs/content/docs/(reference)/(repository-development)/(plugin)/component-service.mdx>) | WIT, Component build pipelines, generated host bindings, or cross-language Component fixtures |
-| [IR Test Documentation](../../../docs/ir/index.md) | Compiler-plugin fixtures, generated runners, or IR snapshots |
+| [Technical Mind Map](https://github.com/wasm-dev/wasmline-docs/blob/main/docs/design-mind.md) | Runtime architecture, execution models, invocation protocols, Component Model, or IR flow |
+| [Component Service Guide](<https://github.com/wasm-dev/wasmline-docs/blob/main/fumadocs/content/docs/(reference)/(repository-development)/(plugin)/component-service.mdx>) | WIT, Component build pipelines, generated host bindings, or cross-language Component fixtures |
+| [IR Test Documentation](https://github.com/wasm-dev/wasmline-docs/blob/main/docs/ir/index.md) | Compiler-plugin fixtures, generated runners, or IR snapshots |
 
 ## Hard Constraints
 

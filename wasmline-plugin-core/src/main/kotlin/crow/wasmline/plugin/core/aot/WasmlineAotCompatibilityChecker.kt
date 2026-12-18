@@ -854,6 +854,6 @@ private val REPORT_JSON = Json {
     encodeDefaults = true
 }
 private const val DEFAULT_REMOTE_CATALOG_URL: String =
-    "https://github.com/crowforkotlin/wasmline/releases/latest/download/aot-compatibility.json"
+    "https://github.com/wasm-dev/wasmline/releases/latest/download/aot-compatibility.json"
 private const val DEFAULT_DOCUMENTATION_URL: String =
-    "https://wuya.click/wasmline/en/docs/wasmtime-download"
+    "https://wasm-dev.github.io/wasmline-docs/en/docs/wasmtime-download"

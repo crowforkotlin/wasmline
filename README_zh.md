@@ -1,7 +1,7 @@
 <div align="center">
 
 <!-- Logo asset: replace src with actual path -->
-<!-- <img src="fumadocs/public/images/logo.png" alt="wasmline" width="96" /> -->
+<!-- <img src="https://raw.githubusercontent.com/wasm-dev/wasmline-docs/main/fumadocs/public/images/logo.png" alt="wasmline" width="96" /> -->
 
 # wasmline
 
@@ -11,10 +11,10 @@
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.4.0-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![wasmtime](https://img.shields.io/badge/wasmtime-50.0.1-5C9BD6?style=flat-square)](https://wasmtime.dev)
 [![AGP](https://img.shields.io/badge/AGP-9.3.0-3DDC84?style=flat-square&logo=android&logoColor=white)](https://developer.android.com/build/releases/gradle-plugin)
-[![Platform](https://img.shields.io/badge/platform-Android%20%7C%20iOS%20%7C%20macOS%20%7C%20Linux%20%7C%20Windows%20%7C%20Web-555555?style=flat-square)](https://wuya.click/wasmline)
+[![Platform](https://img.shields.io/badge/platform-Android%20%7C%20iOS%20%7C%20macOS%20%7C%20Linux%20%7C%20Windows%20%7C%20Web-555555?style=flat-square)](https://wasm-dev.github.io/wasmline-docs/)
 [![WebAssembly](https://img.shields.io/badge/WebAssembly-WASI-654FF0?style=flat-square&logo=webassembly&logoColor=white)](https://wasi.dev)
 
-[中文文档](README_zh.md) · [English](README.md) · [文档](https://wuya.click/wasmline)
+[中文文档](README_zh.md) · [English](README.md) · [文档](https://wasm-dev.github.io/wasmline-docs/)
 
 </div>
 
@@ -29,11 +29,11 @@ Wasmline 是一个 Kotlin Multiplatform 库，用于在 Android、iOS、Desktop 
   </tr>
   <tr>
     <td align="center">
-      <img src="fumadocs/public/images/wasmline_mac_apps.png" alt="macOS sample apps" width="100%" />
+      <img src="https://raw.githubusercontent.com/wasm-dev/wasmline-docs/main/fumadocs/public/images/wasmline_mac_apps.png" alt="macOS sample apps" width="100%" />
       <br><em>Desktop · iOS · Android · 终端 · Web (Wasm)</em>
     </td>
     <td align="center">
-      <img src="fumadocs/public/images/wasmline_archlinux_apps.png" alt="Arch Linux sample apps" width="100%" />
+      <img src="https://raw.githubusercontent.com/wasm-dev/wasmline-docs/main/fumadocs/public/images/wasmline_archlinux_apps.png" alt="Arch Linux sample apps" width="100%" />
       <br><em>Desktop · Android · 终端 · Web (JS)</em>
     </td>
   </tr>
@@ -43,11 +43,11 @@ Wasmline 是一个 Kotlin Multiplatform 库，用于在 Android、iOS、Desktop 
   </tr>
   <tr>
     <td align="center">
-      <img src="fumadocs/public/images/wasmline_mac_temrinal.png" alt="macOS build terminals" width="100%" />
+      <img src="https://raw.githubusercontent.com/wasm-dev/wasmline-docs/main/fumadocs/public/images/wasmline_mac_temrinal.png" alt="macOS build terminals" width="100%" />
       <br><em>构建命令：Desktop · iOS · Android · Web (Wasm)</em>
     </td>
     <td align="center">
-      <img src="fumadocs/public/images/wasmline_archlinux_temrinals.png" alt="Arch Linux build terminals" width="100%" />
+      <img src="https://raw.githubusercontent.com/wasm-dev/wasmline-docs/main/fumadocs/public/images/wasmline_archlinux_temrinals.png" alt="Arch Linux build terminals" width="100%" />
       <br><em>构建命令：Desktop · Android · Web (JS)</em>
     </td>
   </tr>
@@ -159,7 +159,7 @@ wasmline {
 `generations(min = ..., max = ...)`。
 
 选择规则、catalog 字段与兼容性检查见
-[Wasmtime 下载与 AOT](<fumadocs/content/docs/(reference)/(repository-development)/(plugin)/wasmtime-download.zh.mdx>)。
+[Wasmtime 下载与 AOT](https://wasm-dev.github.io/wasmline-docs/zh/docs/wasmtime-download)。
 
 Package 按 SHA-256 存放 artifact，并为每个选中的 generation 保留同一个 manifest：
 
@@ -290,7 +290,7 @@ dependencies {
 Kotlin Multiplatform source set 应为全部 Wasmline coordinate 使用同一个版本
 变量；engine 模块不能单独升级。
 
-模块清单与各平台配置见[安装说明](fumadocs/content/docs/installation.zh.mdx)。
+模块清单与各平台配置见[安装说明](https://wasm-dev.github.io/wasmline-docs/zh/docs/installation)。
 
 ## 命令
 
@@ -347,13 +347,13 @@ wasmline {
 
 `./scripts/release.sh expected-tag` 打印当前 manifest 对应的 tag。只有 release
 tag 会触发发布，推送到 `main` 不会发布。tag 格式、发布检查、凭据与产物验证见
-[发行](<fumadocs/content/docs/(reference)/(repository-development)/releasing.zh.mdx>)，
+[发行](https://wasm-dev.github.io/wasmline-docs/zh/docs/releasing)，
 完整任务列表见
-[Gradle 插件任务参考](<fumadocs/content/docs/(reference)/(repository-development)/(plugin)/gradle-plugin.zh.mdx>)。
+[Gradle 插件任务参考](https://wasm-dev.github.io/wasmline-docs/zh/docs/gradle-plugin)。
 
 ## 架构图
 
-![Wasmline 架构图](fumadocs/public/images/wasmline_mind_zh.png)
+![Wasmline 架构图](https://raw.githubusercontent.com/wasm-dev/wasmline-docs/main/fumadocs/public/images/wasmline_mind_zh.png)
 
 ## 许可证
 

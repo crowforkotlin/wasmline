@@ -68,7 +68,7 @@ Do not initialize assets merely because the directory exists or is absent. Confi
 | `wasmline-native-test-fixtures/` | Internal native AOT fixture sources, generation task, and fixture index model |
 | `samples/` | Kotlin, Rust, C, and C++ examples and fixtures |
 | `scripts/` | Repository automation, environment checks, lint, assets, and version synchronization |
-| `fumadocs/` | Documentation site |
+| `wasm-dev/wasmline-docs` | Documentation site, technical notes, and mind map renderer (separate repository) |
 
 ## Key Source Maps
 
@@ -132,7 +132,7 @@ Read [`web-bindings-guide.md`](./web-bindings-guide.md) before changing `webMain
 
 ### Component Model
 
-Read the [Component Service Guide](<../../../../fumadocs/content/docs/(reference)/(repository-development)/(plugin)/component-service.mdx>) before changing WIT, Component build stages, generated host bindings, or cross-language fixtures.
+Read the [Component Service Guide](<https://github.com/wasm-dev/wasmline-docs/blob/main/fumadocs/content/docs/(reference)/(repository-development)/(plugin)/component-service.mdx>) before changing WIT, Component build stages, generated host bindings, or cross-language fixtures.
 
 ## Generated Artifact Rules
 
@@ -244,7 +244,7 @@ Workflow: `.github/workflows/ci.yml`
 The separate `.github/workflows/check-ktlint-update.yml` workflow checks the
 latest stable ktlint release weekly and opens or updates a reviewable PR.
 
-Pushes and pull requests targeting `main` ignore `fumadocs/**`, root `*.md`, and `.agents/**`. Manual `workflow_dispatch` runs the same jobs.
+Pushes and pull requests targeting `main` ignore root `*.md` and `.agents/**`. Manual `workflow_dispatch` runs the same jobs.
 
 | Job | Role | Dependency |
 | --- | --- | --- |
