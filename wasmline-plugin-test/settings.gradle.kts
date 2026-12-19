@@ -2,6 +2,7 @@
 
 rootProject.name = "wasmline-plugin-test"
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
+include(":contract")
 
 val useWasmlineSource = providers.gradleProperty("wasmline.source").orNull != "false"
 
