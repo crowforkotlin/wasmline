@@ -55,7 +55,7 @@ internal class WasmlineServiceContractValidator(private val messageCollector: Me
             reportError(messageCollector, file, contract, "Generic Wasmline service contracts are not supported yet.")
         }
 
-        contract.declarations.filterIsInstance<IrProperty>().forEach { property ->
+        contract.wasmlineServiceProperties().forEach { property ->
             isValid = false
             reportError(messageCollector, file, property, "Wasmline service properties are not supported yet. Use functions instead.")
         }
@@ -190,6 +190,16 @@ internal fun IrClass.wasmlineServiceFunctions(): List<IrSimpleFunction> = declar
     .filterNot { it.name.isSpecial }
     .filterNot { function ->
         function.isFakeOverride && function.collectRealOverrides().all { overridden ->
+            (overridden.parent as? IrClass)?.fqNameWhenAvailable?.asString() == "kotlin.Any"
+        }
+    }
+
+/** Includes contract properties without transporting implicit `kotlin.Any` members. */
+internal fun IrClass.wasmlineServiceProperties(): List<IrProperty> = declarations
+    .filterIsInstance<IrProperty>()
+    .filterNot { it.name.isSpecial }
+    .filterNot { property ->
+        property.isFakeOverride && property.collectRealOverrides().all { overridden ->
             (overridden.parent as? IrClass)?.fqNameWhenAvailable?.asString() == "kotlin.Any"
         }
     }

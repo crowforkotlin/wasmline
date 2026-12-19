@@ -15,4 +15,5 @@ fun main() {
     wasmline.bind(EchoServiceImpl())
     wasmline.bind(MathServiceImpl())
     wasmline.bind(CalculatorServiceImpl())
+    wasmline.bind(CrossModuleServiceImpl())
 }
