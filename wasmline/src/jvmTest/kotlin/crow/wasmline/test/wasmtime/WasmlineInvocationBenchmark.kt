@@ -1,6 +1,13 @@
 package crow.wasmline.test.wasmtime
 
+import crow.wasmline.CoreWasmModule
+import crow.wasmline.CoreWasmSession
+import crow.wasmline.CoreWasmSessionOptions
+import crow.wasmline.JniWasmlineBindings
+import crow.wasmline.RawFunctionSignature
+import crow.wasmline.RawImport
 import crow.wasmline.RawValue
+import crow.wasmline.RawValueType
 import crow.wasmline.Wasmline
 import crow.wasmline.WasmlineArtifactFormat
 import crow.wasmline.WasmlineComponentValue
@@ -10,6 +17,7 @@ import crow.wasmline.WasmlineInvocationProtocol
 import crow.wasmline.WasmlineLoadState
 import crow.wasmline.WasmlineRuntime
 import crow.wasmline.callResult
+import crow.wasmline.internal.invocation.WasmlineTypedInvocationCodec
 import crow.wasmline.invocation.WasmlineCallResult
 import crow.wasmline.invocation.WasmlineErrorCode
 import crow.wasmline.invokeComponentResult
@@ -25,12 +33,16 @@ import kotlin.math.roundToLong
 /**
  * Measures AOT-only Wasmline invocation and cold native loading paths on the JVM host.
  *
- * Runs two distinct benchmark modes:
+ * Runs distinct benchmark modes:
  *
  * - `invocation`: measures warm calls using externally supplied `.cwasm` or `.pwasm` inputs.
+ * - `layers`: breaks the raw-export invocation stack down into public API, direct JNI,
+ *   Kotlin codec, and JNI boundary components.
+ * - `coremark`: runs a CoreMark-compatible Core Wasm artifact that imports `env.clock_ms`
+ *   and exports `run`, printing its returned score.
  * - `cold-load`: forks one fresh JVM per sample and reports native load time plus process `VmHWM`.
  *
- * Raw Wasm is deliberately not accepted by either mode. Any compile-time baseline belongs to an
+ * Raw Wasm is deliberately not accepted by any native benchmark mode. Any compile-time baseline belongs to an
  * external Wasmtime CLI process and must never be routed through the JNI runtime.
  *
  * Date: 2026-08-02
@@ -43,6 +55,8 @@ object WasmlineInvocationBenchmark {
 
     private const val MODE_PROPERTY = "wasmline.benchmark.mode"
     private const val INVOCATION_MODE = "invocation"
+    private const val LAYER_MODE = "layers"
+    private const val CORE_MARK_MODE = "coremark"
     private const val COLD_LOAD_MODE = "cold-load"
     private const val COLD_LOAD_CHILD_MODE = "cold-load-child"
     private const val WARMUP_PROPERTY = "wasmline.benchmark.warmup"
@@ -52,6 +66,8 @@ object WasmlineInvocationBenchmark {
     private const val WASMLINE_SERVICE_AOT_PROPERTY = "wasmline.benchmark.wasmlineCoreAot"
     private const val RAW_EXPORT_AOT_PROPERTY = "wasmline.benchmark.rawExportAot"
     private const val COMPONENT_AOT_PROPERTY = "wasmline.benchmark.componentAot"
+    private const val CORE_MARK_AOT_PROPERTY = "wasmline.benchmark.coremarkAot"
+    private const val DIRECT_JNI_KEY = "wasmline:benchmark:layers"
     private const val COLD_ARTIFACT_PATH_PROPERTY = "wasmline.benchmark.cold.artifactPath"
     private const val COLD_ARTIFACT_FORMAT_PROPERTY = "wasmline.benchmark.cold.artifactFormat"
     private const val COLD_ARTIFACT_KIND_PROPERTY = "wasmline.benchmark.cold.artifactKind"
@@ -64,13 +80,17 @@ object WasmlineInvocationBenchmark {
         when (stringProperty(MODE_PROPERTY, INVOCATION_MODE)) {
             INVOCATION_MODE -> runInvocationBenchmark()
 
+            LAYER_MODE -> runLayerBenchmark()
+
+            CORE_MARK_MODE -> runCoreMarkBenchmark()
+
             COLD_LOAD_MODE -> runColdLoadBenchmark()
 
             COLD_LOAD_CHILD_MODE -> runColdLoadChild()
 
             else -> error(
                 "Unsupported $MODE_PROPERTY='${stringProperty(MODE_PROPERTY, "")}'. " +
-                    "Expected $INVOCATION_MODE, $COLD_LOAD_MODE, or $COLD_LOAD_CHILD_MODE.",
+                    "Expected $INVOCATION_MODE, $LAYER_MODE, $CORE_MARK_MODE, $COLD_LOAD_MODE, or $COLD_LOAD_CHILD_MODE.",
             )
         }
     }
@@ -164,6 +184,132 @@ object WasmlineInvocationBenchmark {
             componentHandle?.close()
             rawExportHandle?.close()
             wasmlineCoreHandle?.close()
+            WasmlineRuntime.shutdown()
+        }
+    }
+
+    private fun runLayerBenchmark() {
+        val warmup = intProperty(WARMUP_PROPERTY, DEFAULT_WARMUP)
+        val iterations = intProperty(ITERATIONS_PROPERTY, DEFAULT_ITERATIONS)
+        require(warmup >= 0) { "Benchmark warmup must not be negative." }
+        require(iterations > 0) { "Benchmark iterations must be positive." }
+
+        val artifact = requiredAotArtifact(ArtifactKind.RAW_EXPORT, RAW_EXPORT_AOT_PROPERTY)
+        val arguments = listOf(RawValue.I32(2), RawValue.I32(3))
+        val encodedArguments = WasmlineTypedInvocationCodec.encodeRawArguments(arguments).getOrThrow()
+        val expectedValues = listOf(RawValue.I32(5))
+
+        var publicHandle: Wasmline? = null
+        var directLoaded = false
+        WasmlineRuntime.preload()
+        try {
+            val handle = load(artifact)
+            publicHandle = handle
+            JniWasmlineBindings.loadModule(DIRECT_JNI_KEY, artifact.file.absolutePath, artifact.format).getOrThrow()
+            directLoaded = true
+            val directResponse = requireNotNull(
+                JniWasmlineBindings.invokeRaw(DIRECT_JNI_KEY, "add", encodedArguments),
+            ) {
+                "Direct JNI raw invocation returned no response."
+            }
+            val decodedDirectResponse = WasmlineTypedInvocationCodec.decodeRawResult(directResponse)
+            check(
+                decodedDirectResponse is WasmlineCallResult.Success &&
+                    decodedDirectResponse.value.values == expectedValues,
+            ) {
+                "Direct JNI raw invocation returned an unexpected result: $decodedDirectResponse."
+            }
+
+            benchmark(
+                name = "raw_export_public",
+                payloadBytes = encodedArguments.size,
+                codecPasses = 4,
+                warmup = warmup,
+                iterations = iterations,
+            ) {
+                handle.invokeRawResult("add", arguments)
+            }
+            benchmarkOperation(
+                name = "raw_export_direct_jni",
+                payloadBytes = encodedArguments.size,
+                codecPasses = 4,
+                warmup = warmup,
+                iterations = iterations,
+                call = { JniWasmlineBindings.invokeRaw(DIRECT_JNI_KEY, "add", encodedArguments) },
+                verify = { response ->
+                    check(response != null) { "Direct JNI raw invocation returned no response." }
+                },
+            )
+            benchmarkOperation(
+                name = "raw_export_kotlin_encode",
+                payloadBytes = encodedArguments.size,
+                codecPasses = 1,
+                warmup = warmup,
+                iterations = iterations,
+                call = { WasmlineTypedInvocationCodec.encodeRawArguments(arguments) },
+                verify = { result ->
+                    check(result is WasmlineCallResult.Success) { "Kotlin raw argument encoding failed: $result." }
+                },
+            )
+            benchmarkOperation(
+                name = "raw_export_kotlin_decode",
+                payloadBytes = directResponse.size,
+                codecPasses = 1,
+                warmup = warmup,
+                iterations = iterations,
+                call = { WasmlineTypedInvocationCodec.decodeRawResult(directResponse) },
+                verify = { result ->
+                    check(
+                        result is WasmlineCallResult.Success && result.value.values == expectedValues,
+                    ) {
+                        "Kotlin raw result decoding returned an unexpected result: $result."
+                    }
+                },
+            )
+            benchmarkJniBoundaryLong(name = "jni_boundary_noop_long", warmup = warmup, iterations = iterations)
+            benchmarkJniBoundaryVoid(name = "jni_boundary_noop_void", warmup = warmup, iterations = iterations)
+        } finally {
+            if (directLoaded) JniWasmlineBindings.releaseModule(DIRECT_JNI_KEY)
+            publicHandle?.close()
+            WasmlineRuntime.shutdown()
+        }
+    }
+
+    private fun runCoreMarkBenchmark() {
+        val artifact = requiredAotArtifact(ArtifactKind.COREMARK, CORE_MARK_AOT_PROPERTY)
+        var handle: Wasmline? = null
+        var module: CoreWasmModule? = null
+        var session: CoreWasmSession? = null
+        WasmlineRuntime.preload()
+        try {
+            handle = load(artifact)
+            module = handle.asCoreWasmModule().getOrThrow()
+            val clock = RawImport(
+                module = "env",
+                name = "clock_ms",
+                signature = RawFunctionSignature(
+                    parameters = emptyList(),
+                    results = listOf(RawValueType.I64),
+                ),
+            ) { _, _ ->
+                WasmlineCallResult.Success(listOf(RawValue.I64(System.currentTimeMillis())))
+            }
+            session = module.instantiate(CoreWasmSessionOptions(imports = listOf(clock))).getOrThrow()
+            val start = System.nanoTime()
+            val values = session.invoke("run", emptyList()).getOrThrow()
+            val elapsedNs = System.nanoTime() - start
+            val score = coreMarkScore(values)
+            require(score != null && score.isFinite() && score > 0f) {
+                "CoreMark export 'run' returned an invalid score result: $values."
+            }
+            println(
+                "WASMLINE_COREMARK status=ok score=$score " +
+                    "elapsedNs=$elapsedNs elapsedMs=${elapsedNs / 1_000_000.0}",
+            )
+        } finally {
+            session?.close()
+            module?.close()
+            handle?.close()
             WasmlineRuntime.shutdown()
         }
     }
@@ -321,18 +467,74 @@ object WasmlineInvocationBenchmark {
         warmup: Int,
         iterations: Int,
         call: () -> WasmlineCallResult<*>,
+    ) = benchmarkOperation(
+        name = name,
+        payloadBytes = payloadBytes,
+        codecPasses = codecPasses,
+        warmup = warmup,
+        iterations = iterations,
+        call = call,
+        verify = { result -> verifyInvocation(name, result) },
+    )
+
+    private fun <T> benchmarkOperation(
+        name: String,
+        payloadBytes: Int,
+        codecPasses: Int,
+        warmup: Int,
+        iterations: Int,
+        call: () -> T,
+        verify: (T) -> Unit,
     ) {
-        repeat(warmup) { verifyInvocation(name, call()) }
+        repeat(warmup) { verify(call()) }
         val samples = LongArray(iterations)
         val allocatedBefore = allocatedBytes()
         repeat(iterations) { index ->
             val start = System.nanoTime()
-            verifyInvocation(name, call())
+            verify(call())
             samples[index] = System.nanoTime() - start
         }
         val allocatedAfter = allocatedBytes()
-        samples.sort()
+        printBenchmarkRecord(name, payloadBytes, codecPasses, iterations, samples, allocatedBefore, allocatedAfter)
+    }
 
+    private fun benchmarkJniBoundaryLong(name: String, warmup: Int, iterations: Int) {
+        repeat(warmup) { JniWasmlineBindings.aotLoadPathDiagnostics() }
+        val samples = LongArray(iterations)
+        val allocatedBefore = allocatedBytes()
+        repeat(iterations) { index ->
+            val start = System.nanoTime()
+            val value = JniWasmlineBindings.aotLoadPathDiagnostics()
+            check(value >= 0L) { "JNI boundary diagnostic returned a negative value: $value." }
+            samples[index] = System.nanoTime() - start
+        }
+        val allocatedAfter = allocatedBytes()
+        printBenchmarkRecord(name, 0, 0, iterations, samples, allocatedBefore, allocatedAfter)
+    }
+
+    private fun benchmarkJniBoundaryVoid(name: String, warmup: Int, iterations: Int) {
+        repeat(warmup) { JniWasmlineBindings.resetAotLoadPathDiagnostics() }
+        val samples = LongArray(iterations)
+        val allocatedBefore = allocatedBytes()
+        repeat(iterations) { index ->
+            val start = System.nanoTime()
+            JniWasmlineBindings.resetAotLoadPathDiagnostics()
+            samples[index] = System.nanoTime() - start
+        }
+        val allocatedAfter = allocatedBytes()
+        printBenchmarkRecord(name, 0, 0, iterations, samples, allocatedBefore, allocatedAfter)
+    }
+
+    private fun printBenchmarkRecord(
+        name: String,
+        payloadBytes: Int,
+        codecPasses: Int,
+        iterations: Int,
+        samples: LongArray,
+        allocatedBefore: Long?,
+        allocatedAfter: Long?,
+    ) {
+        samples.sort()
         val allocationPerCall = if (allocatedBefore != null && allocatedAfter != null) {
             ((allocatedAfter - allocatedBefore).toDouble() / iterations).roundToLong().toString()
         } else {
@@ -348,7 +550,7 @@ object WasmlineInvocationBenchmark {
 
     private fun verifyInvocation(name: String, result: WasmlineCallResult<*>) {
         when (name) {
-            "wasmline_core_success", "raw_export_success", "component_export_success" ->
+            "wasmline_core_success", "raw_export_success", "raw_export_public", "component_export_success" ->
                 check(result is WasmlineCallResult.Success) { "$name returned $result" }
 
             "raw_export_failure" -> checkFailure(result, WasmlineErrorCode.EXPORT_NOT_FOUND)
@@ -415,6 +617,8 @@ object WasmlineInvocationBenchmark {
         ?.groupValues
         ?.getOrNull(1)
         ?.toLongOrNull()
+
+    internal fun coreMarkScore(values: List<RawValue>): Float? = (values.singleOrNull() as? RawValue.F32)?.value
 
     private fun supportConcurrent(): Boolean = when (stringProperty(SUPPORT_CONCURRENT_PROPERTY, "false")) {
         "true" -> true
@@ -529,6 +733,12 @@ object WasmlineInvocationBenchmark {
             executionModel = WasmlineExecutionModel.COMPONENT_MODEL,
             invocationProtocol = WasmlineInvocationProtocol.COMPONENT_EXPORT,
             exportName = "add",
+        ),
+        COREMARK(
+            label = "coremark",
+            executionModel = WasmlineExecutionModel.CORE_WASM,
+            invocationProtocol = WasmlineInvocationProtocol.RAW_EXPORT,
+            exportName = "run",
         ),
         ;
 

@@ -267,4 +267,7 @@ tasks.register<JavaExec>("wasmlineBenchmark") {
     providers.gradleProperty("benchmark.componentAot").orNull?.let {
         systemProperty("wasmline.benchmark.componentAot", it)
     }
+    providers.gradleProperty("benchmark.coremarkAot").orNull?.let {
+        systemProperty("wasmline.benchmark.coremarkAot", it)
+    }
 }

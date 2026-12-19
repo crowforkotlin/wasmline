@@ -1,5 +1,6 @@
 package crow.wasmline.test.wasmtime
 
+import crow.wasmline.RawValue
 import crow.wasmline.WasmlineArtifactFormat
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -14,6 +15,18 @@ class WasmlineInvocationBenchmarkTest {
         assertFailsWith<IllegalArgumentException> {
             WasmlineInvocationBenchmark.aotFormat("plugin.wasm")
         }
+    }
+
+    @Test
+    fun extractsCoreMarkScoreFromSingleF32Result() {
+        assertEquals(123.5f, WasmlineInvocationBenchmark.coreMarkScore(listOf(RawValue.F32(123.5f))))
+        assertNull(WasmlineInvocationBenchmark.coreMarkScore(emptyList()))
+        assertNull(WasmlineInvocationBenchmark.coreMarkScore(listOf(RawValue.I32(1))))
+        assertNull(
+            WasmlineInvocationBenchmark.coreMarkScore(
+                listOf(RawValue.F32(1f), RawValue.F32(2f)),
+            ),
+        )
     }
 
     @Test
